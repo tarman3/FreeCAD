@@ -108,6 +108,25 @@ std::vector<App::DocumentObject*> selectedNonEmptyGroups()
     }
     return groups;
 }
+
+// Helper method to move childs from removing group to parent group
+void moveChildsToParentGroupOfGroup(App::DocumentObject* obj)
+{
+    for (App::DocumentObject* inlist : obj->getInList() | std::views::reverse) {
+        // searching parent group
+        if (inlist->hasExtension(App::GroupExtension::getExtensionClassTypeId())) {
+            if (auto parGroupExt = inlist->getExtension<App::GroupExtension>()) {
+                std::vector<App::DocumentObject*> parGroupList = parGroupExt->Group.getValues();
+                if (std::ranges::find(parGroupList, obj) != parGroupList.end()) {
+                    auto* group = obj->getExtensionByType<App::GroupExtension>();
+                    std::vector<App::DocumentObject*> childrens = group->Group.getValues();
+                    parGroupExt->addObjects(childrens);  // move childrens to the parent
+                    return;
+                }
+            }
+        }
+    }
+}
 }  // namespace
 
 EXTENSION_PROPERTY_SOURCE(Gui::ViewProviderGroupExtension, Gui::ViewProviderExtension)
@@ -299,10 +318,10 @@ bool ViewProviderGroupExtension::extensionOnDelete(const std::vector<std::string
         for (const auto& [doc, name] : groupRefs) {
             App::DocumentObject* obj = doc ? doc->getObject(name.c_str()) : nullptr;
             if (obj && obj->isAttachedToDocument() && !obj->isRemoving()) {
+                moveChildsToParentGroupOfGroup(obj);
                 doc->removeObject(name.c_str());
             }
         }
-        return true;
     }
 
     if (choice == QMessageBox::Yes && applyToAll) {
@@ -330,7 +349,10 @@ bool ViewProviderGroupExtension::extensionOnDelete(const std::vector<std::string
         // delete all of the children recursively and call their viewprovider method
         deleteGroupContentsRecursively(group);
     }
-    // if user has specified "No" then delete the group but move children to the parent or root
+    else {
+        // if user has specified "No" then delete the group but move children to the parent
+        moveChildsToParentGroupOfGroup(currentObj);
+    }
 
     return true;
 }
