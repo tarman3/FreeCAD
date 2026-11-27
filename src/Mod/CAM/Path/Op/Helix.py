@@ -362,13 +362,13 @@ class ObjectHelix(PathCircularHoleBase.ObjectOp):
         obj.CutMode = "Conventional"
         obj.FinishHelixCircle = True
         obj.FinishSpiralCircle = True
+        obj.MultiPass = False
         obj.OverrideArcFeedRate = True
         obj.RetractFromWall = True
         obj.RotationAngle = -1
         obj.StepOver = 50
 
         obj.setExpression("HelixMaxPitch", job.SetupSheet.StepDownExpression)
-        obj.setExpression("StepDown", "StartDepth - FinalDepth")
 
     def opCheckParameters(self, obj):
         if getattr(obj, "ToolController", None):
@@ -545,12 +545,12 @@ class ObjectHelix(PathCircularHoleBase.ObjectOp):
                     "\nSet to zero to disable limitation by pitch",
                 ),
             )
+            obj.MultiPass = False
             expressions = dict(obj.ExpressionEngine)
             if stepDownExpr := expressions.get("StepDown"):
                 obj.setExpression("HelixMaxPitch", stepDownExpr)
             else:
                 obj.HelixMaxPitch = obj.StepDown
-            obj.setExpression("StepDown", "StartDepth - FinalDepth")
         if not hasattr(obj, "HelixMaxRampAngle"):
             obj.addProperty(
                 "App::PropertyAngle",
@@ -625,9 +625,8 @@ class ObjectHelix(PathCircularHoleBase.ObjectOp):
         # validate that SafeHeight doesn't exceed ClearanceHeight
         safeHeight = obj.SafeHeight.Value
         clearanceHeight = obj.ClearanceHeight.Value
-        step_down = (
-            obj.StepDown.Value if Path.Geom.isStrictlyGreater(obj.StepDown.Value, 0) else 999999
-        )
+        startDepth = obj.StartDepth.Value
+        step_down = obj.StepDown.Value if obj.MultiPass else startDepth - obj.FinalDepth.Value
         tooldiameter = obj.ToolController.Tool.Diameter.Value
         toolradius = tooldiameter / 2
 
@@ -774,11 +773,11 @@ class ObjectHelix(PathCircularHoleBase.ObjectOp):
                 continue
 
             # Split depth by step down
-            work_distance = obj.StartDepth.Value - finalDepth
+            work_distance = startDepth - finalDepth
             iters = Path.Geom.ceil(work_distance / step_down)
-            centerTop = FreeCAD.Vector(hole["x"], hole["y"], obj.StartDepth.Value)
+            centerTop = FreeCAD.Vector(hole["x"], hole["y"], startDepth)
             centerBottom = FreeCAD.Vector(centerTop.x, centerTop.y, centerTop.z)
-            retractDistance = safeHeight - obj.StartDepth.Value
+            retractDistance = safeHeight - startDepth
             for iter_num in range(iters):
                 if iters > 1:
                     self.commandlist.append(

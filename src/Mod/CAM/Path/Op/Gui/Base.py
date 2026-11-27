@@ -1202,7 +1202,8 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.stepDown = PathGuiUtil.QuantitySpinBox(self.form.stepDown, obj, "StepDown")
         else:
             self.form.stepDown.hide()
-            self.form.stepDownLabel.hide()
+            self.form.stepDownLabel.setEnabled(False)
+            self.form.chk_multiPass.hide()
 
         if self.haveFinishDepth():
             self.finishDepth = PathGuiUtil.QuantitySpinBox(
@@ -1297,6 +1298,8 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.finalDepth.updateProperty()
         if self.haveStepDown():
             self.stepDown.updateProperty()
+            if obj.MultiPass != self.form.chk_multiPass:
+                obj.MultiPass = self.form.chk_multiPass.isChecked()
         if self.haveFinishDepth():
             self.finishDepth.updateProperty()
         if PathOp.FeatureLinking & self.features:
@@ -1316,6 +1319,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.finalDepth.updateWidget()
         if self.haveStepDown():
             self.stepDown.updateWidget()
+            self.form.chk_multiPass.setChecked(obj.MultiPass)
         if self.haveFinishDepth():
             self.finishDepth.updateWidget()
         if PathOp.FeatureLinking & self.features:
@@ -1349,6 +1353,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             signals.append(self.form.finalDepth.editingFinished)
         if self.haveStepDown():
             signals.append(self.form.stepDown.editingFinished)
+            signals.append(self.form.chk_multiPass.checkStateChanged)
         if self.haveFinishDepth():
             signals.append(self.form.finishDepth.editingFinished)
         if PathOp.FeatureLinking & self.features:
@@ -1365,6 +1370,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             "StartDepth",
             "FinalDepth",
             "StepDown",
+            "MultiPass",
             "FinishDepth",
             "CollisionAvoidanceStrategy",
             "CollisionClearance",
@@ -1382,6 +1388,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
                 lambda: self.depthSet(obj, self.finalDepth, "FinalDepth")
             )
         self.form.resetDefaults.clicked.connect(lambda: self.resetDefaults(obj))
+        self.form.chk_multiPass.checkStateChanged.connect(self.updateVisibility)
         self.form.CollisionAvoidanceStrategy.currentIndexChanged.connect(self.updateVisibility)
 
     def resetDefaults(self, obj):
@@ -1421,6 +1428,9 @@ class TaskPanelHeightsPage(TaskPanelPage):
         self.form.finalDepthSet.setEnabled(enabled)
 
     def updateVisibility(self):
+        if self.haveStepDown():
+            self.form.stepDown.setEnabled(self.form.chk_multiPass.isChecked())
+            self.form.stepDownLabel.setEnabled(self.form.chk_multiPass.isChecked())
         if PathOp.FeatureLinking & self.features:
             enabled = self.form.CollisionAvoidanceStrategy.currentIndex() > 1
             self.form.chkFlexyHeight.setEnabled(enabled)

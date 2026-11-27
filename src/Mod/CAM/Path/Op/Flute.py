@@ -1998,10 +1998,6 @@ class ObjectFlute(PathOp.ObjectOp):
             )
             return False
 
-        step_down = (
-            obj.StepDown.Value if Path.Geom.isStrictlyGreater(obj.StepDown.Value, 0) else 999999
-        )
-
         # All absolute-distance tolerances used below scale with the Job's
         # configured GeometryTolerance (same property Profile/Deburr/Engrave/
         # Waterline/etc. already use), rather than being fixed mm values.
@@ -2079,6 +2075,7 @@ class ObjectFlute(PathOp.ObjectOp):
 
         op_start_z = obj.StartDepth.Value
         op_final_z = obj.FinalDepth.Value
+        step_down = obj.StepDown.Value if obj.MultiPass else 999
         axial_leave = getattr(obj, "AxialStockToLeave", None)
         axial_leave = axial_leave.Value if axial_leave is not None else 0.0
         finish_d = getattr(obj, "FinishDepth", None)

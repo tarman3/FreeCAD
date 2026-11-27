@@ -192,7 +192,7 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         if dataType == "raw":
             return enums
 
-        data = list()
+        data = []
         idx = 0 if dataType == "translated" else 1
 
         Path.Log.debug(enums)
@@ -419,11 +419,11 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
             obj.Side = "Inside"
 
         zValues = []
-        z = 0
-        if obj.StepDown.Value != 0:
-            while z + obj.StepDown.Value < depth:
-                z = z + obj.StepDown.Value
+        if obj.MultiPass:
+            z = obj.StepDown.Value
+            while Path.Geom.isStrictlyLess(z, depth):
                 zValues.append(z)
+                z += obj.StepDown.Value
 
         zValues.append(depth)
         Path.Log.track(obj.Label, depth, zValues)
@@ -444,11 +444,10 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         obj.Width = "1 mm"
         obj.ExtraDepth = "0.5 mm"
         obj.Join = "Round"
-        obj.setExpression("StepDown", "0 mm")
-        obj.StepDown = "0 mm"
         obj.Direction = "CW"
         obj.Side = "Outside"
         obj.EntryPoint = 0
+        obj.MultiPass = False
 
 
 def SetupProperties():

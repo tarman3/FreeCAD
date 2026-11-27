@@ -353,6 +353,7 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
             z_finish_step=finish_step,
             final_depth=finDep,
             user_depths=None,
+            single_pass=not obj.MultiPass,
         )
         shape = Part.makeCompound(Faces)
         env = PathUtils.getEnvelope(base[0].Shape, subshape=shape, depthparams=depthparams)
@@ -380,6 +381,7 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                 z_finish_step=finish_step,
                 final_depth=finDep1,
                 user_depths=None,
+                single_pass=not obj.MultiPass,
             )
             envTop = PathUtils.getEnvelope(
                 base[0].Shape, subshape=highFace.Shape, depthparams=depthparams1
@@ -404,6 +406,7 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                 z_finish_step=finish_step,
                 final_depth=finDep2,
                 user_depths=None,
+                single_pass=not obj.MultiPass,
             )
             envBottom = PathUtils.getEnvelope(
                 base[0].Shape, subshape=lowFace.Shape, depthparams=depthparams2
@@ -811,7 +814,7 @@ def _extrudeBaseDown(base):
 
 
 def SetupProperties():
-    return PathPocketBase.SetupProperties() + ["HandleMultipleFeatures"]
+    return PathPocketBase.SetupProperties()
 
 
 def Create(name, obj=None, parentJob=None):

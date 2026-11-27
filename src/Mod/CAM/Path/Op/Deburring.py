@@ -180,7 +180,7 @@ class ObjectDeburring(PathEngraveBase.ObjectOp):
             (
                 "App::PropertyEnumeration",
                 "SortingMode",
-                "Sorting",
+                "Start Point",
                 QT_TRANSLATE_NOOP(
                     "App::Property",
                     "Order processing of the wires\n"
@@ -480,6 +480,25 @@ class ObjectDeburring(PathEngraveBase.ObjectOp):
             self.commandlist.extend(pp.Commands)
             startPoint = Path.Geom.commandEndPoint(self.commandlist[-1])
 
+    def separateFaceWires(self, face, offset):
+        """separateFaceWires(face) ... return outerWire, innerHoles and innerCircles of face"""
+        outerWire = face.OuterWire
+        outerIndex = [w.hashCode() for w in face.Wires].index(outerWire.hashCode())
+
+        innerWires = face.Wires
+        del innerWires[outerIndex]
+
+        innerHoles = []
+        innerCircles = []
+        for w in innerWires:
+            f = Part.makeFace(w, "Part::FaceMakerSimple")
+            if isDrillableFace(f, tooldiameter=2 * offset, vector=None):
+                innerCircles.append(w)
+            else:
+                innerHoles.append(w)
+
+        return outerWire, innerHoles, innerCircles
+
     def getSortedTups(self, obj, wireTups):
         tunnels = []
         for tup in wireTups:
@@ -524,9 +543,7 @@ class ObjectDeburring(PathEngraveBase.ObjectOp):
 
         offsets = []
         depths = []
-        step_down = (
-            obj.StepDown.Value if Path.Geom.isStrictlyGreater(obj.StepDown.Value, 0) else 999999
-        )
+        step_down = obj.StepDown.Value if obj.MultiPass else 999
         radial_offset = obj.RadialStockToLeave.Value
         extra_depth = obj.ExtraDepth.Value
         width = obj.Width.Value
@@ -667,25 +684,6 @@ class ObjectDeburring(PathEngraveBase.ObjectOp):
             return depths, offsets
 
         return depths, offsets
-
-    def separateFaceWires(self, face, offset):
-        """separateFaceWires(face) ... return outerWire, innerHoles and innerCircles of face"""
-        outerWire = face.OuterWire
-        outerIndex = [w.hashCode() for w in face.Wires].index(outerWire.hashCode())
-
-        innerWires = face.Wires
-        del innerWires[outerIndex]
-
-        innerHoles = []
-        innerCircles = []
-        for w in innerWires:
-            f = Part.makeFace(w, "Part::FaceMakerSimple")
-            if isDrillableFace(f, tooldiameter=2 * offset, vector=None):
-                innerCircles.append(w)
-            else:
-                innerHoles.append(w)
-
-        return outerWire, innerHoles, innerCircles
 
 
 def SetupProperties():
