@@ -921,7 +921,7 @@ class depth_params:
         equalstep=True: all steps down before the finish pass will be equalized.
         singlePass=True: return only lowest depth"""
 
-        if self.user_depths is not None:
+        if self.user_depths:
             return [min(self.__user_depths)] if singlePass else self.__user_depths
 
         total_depth = self.__start_depth - self.__final_depth

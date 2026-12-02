@@ -55,6 +55,7 @@ class ObjectProfile(PathAreaOp.ObjectOp):
             | PathOp.FeatureBaseFaces
             | PathOp.FeatureBaseModels
             | PathOp.FeatureFinishDepth
+            | PathOp.FeatureUserDepths
             | PathOp.FeatureExtension
         )
 

@@ -104,6 +104,7 @@ FeatureLocations = 0x1000  # Locations
 FeatureCoolant = 0x2000  # Coolant
 FeatureDiameters = 0x4000  # Turning Diameters
 FeatureExtension = 0x8000  # Extension
+FeatureUserDepths = 0x10000  # UserDepths
 
 FeatureBaseGeometry = FeatureBaseVertexes | FeatureBaseFaces | FeatureBaseEdges
 
@@ -441,6 +442,14 @@ class ObjectOp:
             )
             obj.StepDownMode = ("Multi pass", "Multi pass with equal steps", "Single pass")
             obj.StepDownMode = "Multi pass"
+
+        if FeatureUserDepths & features:
+            obj.addProperty(
+                "App::PropertyFloatList",
+                "UserDepths",
+                "Depth",
+                QT_TRANSLATE_NOOP("App::Property", "List of specific depths"),
+            )
 
         if FeatureFinishDepth & features:
             obj.addProperty(
@@ -789,6 +798,14 @@ class ObjectOp:
             if hasattr(obj, "LayerMode"):  # migration for PlanarSurface, Surface and Waterline
                 obj.StepDownMode = "Single pass" if obj.LayerMode == "Single-pass" else "Multi pass"
                 obj.removeProperty("LayerMode")
+
+        if FeatureUserDepths & features and not hasattr(obj, "UserDepths"):
+            obj.addProperty(
+                "App::PropertyFloatList",
+                "UserDepths",
+                "Depth",
+                QT_TRANSLATE_NOOP("App::Property", "List of specific depths"),
+            )
 
         if FeatureHeights & features and not hasattr(obj, "ClearanceHeightOut"):
             obj.addProperty(
