@@ -622,7 +622,7 @@ class ObjectSurface(PathOp.ObjectOp):
         job = PathUtils.findParentJob(obj)
 
         self.opApplyPropertyDefaults(obj, job, self.addNewProps)
-        obj.MultiPass = False  # overwrite the default MultiPass
+        obj.StepDownMode = "Single pass"
 
         # need to overwrite the default depth calculations for facing
         d = None
@@ -867,7 +867,8 @@ class ObjectSurface(PathOp.ObjectOp):
             step_down=obj.StepDown.Value,
             z_finish_step=0,
             final_depth=obj.FinalDepth.Value,
-            single_pass=not obj.MultiPass,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
         self.midDep = (obj.StartDepth.Value + obj.FinalDepth.Value) / 2.0
 
@@ -1173,7 +1174,7 @@ class ObjectSurface(PathOp.ObjectOp):
             obj.OptimizeLinearPaths = False
 
         # Process OCL scan data
-        if obj.MultiPass:
+        if obj.StepDownMode.startswith("Multi"):
             final.extend(self._planarDropCutMulti(JOB, obj, pdc, safePDC, depthparams, SCANDATA))
         else:
             final.extend(self._planarDropCutSingle(JOB, obj, pdc, safePDC, depthparams, SCANDATA))
@@ -1791,7 +1792,10 @@ class ObjectSurface(PathOp.ObjectOp):
                 # to SafeHeight for lack of an accurate stock model, but then
                 # speed up the drop back down when using multi pass, dropping
                 # quickly to *previous* layer depth.
-                rtpd = min(height, p2.z + obj.StepDown.Value + 2)
+                step_down = PathUtils.evalStepDown(
+                    obj.StartDepth.Value, obj.FinalDepth.Value, obj.StepDown.Value, obj.StepDownMode
+                )
+                rtpd = min(height, p2.z + step_down + 2)
             elif not p1:
                 Path.Log.debug("_stepTransitionCmds() p1 is None")
             elif not p2:
@@ -2078,7 +2082,8 @@ class ObjectSurface(PathOp.ObjectOp):
             step_down=obj.StepDown.Value,
             z_finish_step=0,
             final_depth=self.FinalDepth,
-            single_pass=not obj.MultiPass,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
         depthparams = list(dep_par)
         prevDepth = depthparams[0]
@@ -2333,7 +2338,7 @@ class ObjectSurface(PathOp.ObjectOp):
             if pnt.z > zMax:
                 zMax = pnt.z
 
-            if obj.MultiPass:
+            if obj.StepDownMode.startswith("Multi"):
                 # if z travels above previous layer, start/continue hold high cycle
                 if pnt.z > prvDep and optimize is True:
                     if self.onHold is False:

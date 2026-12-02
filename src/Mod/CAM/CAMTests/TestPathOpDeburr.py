@@ -207,7 +207,7 @@ class TestPathOpDeburr(PathTestUtils.PathTestBase):
 
         deburr = PathDeburr.Create("Deburr", parentJob=job)
         deburr.Base = [(part, [sub_name])]
-        deburr.MultiPass = False
+        deburr.StepDownMode = "Single pass"
         deburr.recompute()
 
         return deburr

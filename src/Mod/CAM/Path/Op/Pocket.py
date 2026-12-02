@@ -212,6 +212,18 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                     obj.removalshape = _identifyRemovalSolids(rawRemovalShape, faceExtrusions)
                     removalshapes.append((obj.removalshape, False, "3DPocket"))
 
+        self.depthparams = PathUtils.depth_params(
+            clearance_height=obj.ClearanceHeight.Value,
+            safe_height=obj.SafeHeight.Value,
+            start_depth=obj.StartDepth.Value,
+            step_down=obj.StepDown.Value,
+            z_finish_step=obj.FinishDepth.Value,
+            final_depth=min(sh.BoundBox.ZMin for sh, _, _ in removalshapes),
+            user_depths=None,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
+        )
+
         return removalshapes
 
     # methods for eliminating air milling with some pockets: adaptive start and finish
@@ -353,7 +365,6 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
             z_finish_step=finish_step,
             final_depth=finDep,
             user_depths=None,
-            single_pass=not obj.MultiPass,
         )
         shape = Part.makeCompound(Faces)
         env = PathUtils.getEnvelope(base[0].Shape, subshape=shape, depthparams=depthparams)
@@ -381,7 +392,6 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                 z_finish_step=finish_step,
                 final_depth=finDep1,
                 user_depths=None,
-                single_pass=not obj.MultiPass,
             )
             envTop = PathUtils.getEnvelope(
                 base[0].Shape, subshape=highFace.Shape, depthparams=depthparams1
@@ -406,7 +416,6 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                 z_finish_step=finish_step,
                 final_depth=finDep2,
                 user_depths=None,
-                single_pass=not obj.MultiPass,
             )
             envBottom = PathUtils.getEnvelope(
                 base[0].Shape, subshape=lowFace.Shape, depthparams=depthparams2

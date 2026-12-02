@@ -1200,10 +1200,12 @@ class TaskPanelHeightsPage(TaskPanelPage):
 
         if self.haveStepDown():
             self.stepDown = PathGuiUtil.QuantitySpinBox(self.form.stepDown, obj, "StepDown")
+            for mode in ("Multi pass", "Multi pass with equal steps", "Single pass"):
+                self.form.StepDownMode.addItem(translate("CAM_Operation", mode), mode)
         else:
+            self.form.groupStepDown.hide()
             self.form.stepDown.hide()
             self.form.stepDownLabel.setEnabled(False)
-            self.form.chk_multiPass.hide()
 
         if self.haveFinishDepth():
             self.finishDepth = PathGuiUtil.QuantitySpinBox(
@@ -1298,8 +1300,9 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.finalDepth.updateProperty()
         if self.haveStepDown():
             self.stepDown.updateProperty()
-            if obj.MultiPass != self.form.chk_multiPass:
-                obj.MultiPass = self.form.chk_multiPass.isChecked()
+            mode = self.form.StepDownMode.currentData()
+            if mode and obj.StepDownMode != mode:
+                obj.StepDownMode = mode
         if self.haveFinishDepth():
             self.finishDepth.updateProperty()
         if PathOp.FeatureLinking & self.features:
@@ -1319,7 +1322,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.finalDepth.updateWidget()
         if self.haveStepDown():
             self.stepDown.updateWidget()
-            self.form.chk_multiPass.setChecked(obj.MultiPass)
+            self.selectInComboBox(obj.StepDownMode, self.form.StepDownMode)
         if self.haveFinishDepth():
             self.finishDepth.updateWidget()
         if PathOp.FeatureLinking & self.features:
@@ -1353,7 +1356,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             signals.append(self.form.finalDepth.editingFinished)
         if self.haveStepDown():
             signals.append(self.form.stepDown.editingFinished)
-            signals.append(self.form.chk_multiPass.checkStateChanged)
+            signals.append(self.form.StepDownMode.currentIndexChanged)
         if self.haveFinishDepth():
             signals.append(self.form.finishDepth.editingFinished)
         if PathOp.FeatureLinking & self.features:
@@ -1370,7 +1373,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             "StartDepth",
             "FinalDepth",
             "StepDown",
-            "MultiPass",
+            "StepDownMode",
             "FinishDepth",
             "CollisionAvoidanceStrategy",
             "CollisionClearance",
@@ -1388,7 +1391,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
                 lambda: self.depthSet(obj, self.finalDepth, "FinalDepth")
             )
         self.form.resetDefaults.clicked.connect(lambda: self.resetDefaults(obj))
-        self.form.chk_multiPass.checkStateChanged.connect(self.updateVisibility)
+        self.form.StepDownMode.currentIndexChanged.connect(self.updateVisibility)
         self.form.CollisionAvoidanceStrategy.currentIndexChanged.connect(self.updateVisibility)
 
     def resetDefaults(self, obj):
@@ -1429,8 +1432,9 @@ class TaskPanelHeightsPage(TaskPanelPage):
 
     def updateVisibility(self):
         if self.haveStepDown():
-            self.form.stepDown.setEnabled(self.form.chk_multiPass.isChecked())
-            self.form.stepDownLabel.setEnabled(self.form.chk_multiPass.isChecked())
+            enabled = self.form.StepDownMode.currentIndex() < 2
+            self.form.stepDown.setEnabled(enabled)
+            self.form.stepDownLabel.setEnabled(enabled)
         if PathOp.FeatureLinking & self.features:
             enabled = self.form.CollisionAvoidanceStrategy.currentIndex() > 1
             self.form.chkFlexyHeight.setEnabled(enabled)

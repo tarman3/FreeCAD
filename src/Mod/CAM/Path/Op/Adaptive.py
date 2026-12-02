@@ -240,7 +240,8 @@ def GenerateGCode(op, obj, adaptiveResults):
             z_finish_step=finishStep,
             final_depth=region.get("BottomDepth", obj.FinalDepth.Value),
             user_depths=None,
-            single_pass=not obj.MultiPass,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
 
         for passEndDepth in depthParams.data:
@@ -803,7 +804,7 @@ def ExecuteModelAware(op, obj):
                     cutlist += [([d], i[1]) for i in insidePathArray2dDepthTuples if d in i[0]]
 
             # need to convert results to python object to be JSON serializable
-            stepdown = max(obj.StepDown.Value if obj.MultiPass else 999, _ADAPTIVE_MIN_STEPDOWN)
+            stepdown = max(obj.StepDown.Value, _ADAPTIVE_MIN_STEPDOWN)
             adaptiveResults = []
             for depths, region in cutlist:
                 for result in region["toolpaths"]:
@@ -1358,7 +1359,8 @@ def _getWorkingEdgesModelAware(op, obj):
         z_finish_step=0.0,
         final_depth=obj.FinalDepth.Value,
         user_depths=None,
-        single_pass=not obj.MultiPass,
+        equalstep=obj.StepDownMode == "Multi pass with equal steps",
+        single_pass=obj.StepDownMode == "Single pass",
     )
 
     # d < op.stock.Shape.BoundBox.ZMax may be true even if slicing at that

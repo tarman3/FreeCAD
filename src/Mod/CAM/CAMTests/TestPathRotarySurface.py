@@ -159,8 +159,7 @@ class TestPathRotarySurface(PathTestBase):
         op.StopAngle = 360.0
         op.StepOver = 4.0
         op.AngularResolution = 15.0
-        # Clear the OpToolDiameter expression that the SetupSheet auto-binds.
-        op.MultiPass = False  # single radial pass by default; test_07 covers multi-pass
+        op.StepDownMode = "Single pass"  # single radial pass by default; test_07 covers multi-pass
         op.RadialStockToLeave = 0.0
         op.MaxFeed = 5000.0
         op.LinearDeflection = 0.2

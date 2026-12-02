@@ -434,12 +434,13 @@ class ObjectOp:
                 QT_TRANSLATE_NOOP("App::Property", "Incremental Step Down of Tool"),
             )
             obj.addProperty(
-                "App::PropertyBool",
-                "MultiPass",
+                "App::PropertyEnumeration",
+                "StepDownMode",
                 "Depth",
-                QT_TRANSLATE_NOOP("App::Property", "Disable to make one pass at the final depth"),
+                QT_TRANSLATE_NOOP("App::Property", "The way to split work depth"),
             )
-            obj.MultiPass = True
+            obj.StepDownMode = ("Multi pass", "Multi pass with equal steps", "Single pass")
+            obj.StepDownMode = "Multi pass"
 
         if FeatureFinishDepth & features:
             obj.addProperty(
@@ -756,6 +757,14 @@ class ObjectOp:
                 ),
             )
 
+        if FeatureFinishDepth & features and not hasattr(obj, "FinishDepth"):
+            obj.addProperty(
+                "App::PropertyDistance",
+                "FinishDepth",
+                "Depth",
+                QT_TRANSLATE_NOOP("App::Property", "Maximum material removed on final pass."),
+            )
+
         if FeatureStepDown & features and not hasattr(obj, "StepDown"):
             obj.addProperty(
                 "App::PropertyDistance",
@@ -763,20 +772,22 @@ class ObjectOp:
                 "Depth",
                 QT_TRANSLATE_NOOP("App::Property", "Incremental Step Down of Tool"),
             )
-        if FeatureStepDown & features and not hasattr(obj, "MultiPass"):
+
+        if FeatureStepDown & features and not hasattr(obj, "StepDownMode"):
             obj.addProperty(
-                "App::PropertyBool",
-                "MultiPass",
+                "App::PropertyEnumeration",
+                "StepDownMode",
                 "Depth",
-                QT_TRANSLATE_NOOP("App::Property", "Disable to make one pass at the final depth"),
+                QT_TRANSLATE_NOOP("App::Property", "The way to split work depth"),
             )
-            obj.MultiPass = True
+            obj.StepDownMode = ("Multi pass", "Multi pass with equal steps", "Single pass")
+            obj.StepDownMode = "Multi pass"
             if not Path.Geom.isStrictlyGreater(obj.StepDown.Value, 0):
-                obj.MultiPass = False
+                obj.StepDownMode = "Single pass"
                 if job := self.getJob(obj):
                     self.applyExpression(obj, "StepDown", job.SetupSheet.StepDownExpression)
             if hasattr(obj, "LayerMode"):  # migration for PlanarSurface, Surface and Waterline
-                obj.MultiPass = obj.LayerMode == "Multi-pass"
+                obj.StepDownMode = "Single pass" if obj.LayerMode == "Single-pass" else "Multi pass"
                 obj.removeProperty("LayerMode")
 
         if FeatureHeights & features and not hasattr(obj, "ClearanceHeightOut"):

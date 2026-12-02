@@ -51,9 +51,10 @@ class ObjectProfile(PathAreaOp.ObjectOp):
     def areaOpFeatures(self, obj):
         """areaOpFeatures(obj) ... returns operation-specific features"""
         return (
-            PathOp.FeatureBaseFaces
-            | PathOp.FeatureBaseEdges
+            PathOp.FeatureBaseEdges
+            | PathOp.FeatureBaseFaces
             | PathOp.FeatureBaseModels
+            | PathOp.FeatureFinishDepth
             | PathOp.FeatureExtension
         )
 

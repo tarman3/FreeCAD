@@ -543,7 +543,7 @@ class ObjectDeburring(PathEngraveBase.ObjectOp):
 
         offsets = []
         depths = []
-        step_down = obj.StepDown.Value if obj.MultiPass else 999
+        step_down = obj.StepDown.Value if obj.StepDownMode.startswith("Multi") else 999
         radial_offset = obj.RadialStockToLeave.Value
         extra_depth = obj.ExtraDepth.Value
         width = obj.Width.Value

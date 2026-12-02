@@ -23,6 +23,7 @@ import FreeCAD
 import Part
 import Path
 from Path.Base.Generator import linking
+from PathScripts import PathUtils
 import Path.Op.Base as PathOp
 import Path.Op.Util as PathOpUtil
 import tsp_solver
@@ -43,15 +44,17 @@ class ObjectOp(PathOp.ObjectOp):
     """Proxy base class for engrave operations."""
 
     def getZValues(self, obj):
-        zValues = []
-        if obj.MultiPass:
-            z = obj.StartDepth.Value - obj.StepDown.Value
-            while Path.Geom.isStrictlyGreater(z, obj.FinalDepth.Value):
-                zValues.append(z)
-                z -= obj.StepDown.Value
-
-        zValues.append(obj.FinalDepth.Value)
-        return zValues
+        depthparams = PathUtils.depth_params(
+            clearance_height=obj.ClearanceHeight.Value,
+            safe_height=obj.SafeHeight.Value,
+            start_depth=obj.StartDepth.Value,
+            step_down=obj.StepDown.Value,
+            z_finish_step=0,
+            final_depth=obj.FinalDepth.Value,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
+        )
+        return list(depthparams)
 
     def buildpathocc(self, obj, wires, zValues, relZ=False, forward=True, start_idx=0):
         """buildpathocc(obj, wires, zValues, relZ=False) ... internal helper function to generate engraving commands."""

@@ -570,7 +570,6 @@ class ObjectRotarySurface(PathOp.ObjectOp):
             Path.Log.error("Rotary Surface: Step Over must be positive.")
             return
 
-        step_down = obj.StepDown.Value
         stock_to_leave = float(obj.RadialStockToLeave.Value)
 
         # Optional restriction to user-selected faces. Tightens axial and
@@ -647,7 +646,9 @@ class ObjectRotarySurface(PathOp.ObjectOp):
         ]
         min_surface_r = min(valid_radii) if valid_radii else 0.0
         gap = max(0.0, stock_radius - (min_surface_r + stock_to_leave))
-        n_layers = Path.Geom.ceil(gap / step_down) if gap > 0 and obj.MultiPass else 1
+        step_down = PathUtils.evalStepDown(gap, 0, obj.StepDown.Value, obj.StepDownMode)
+        multi = obj.StepDownMode.startswith("Multi")
+        n_layers = Path.Geom.ceil(gap / step_down) if gap > 0 and multi else 1
 
         for layer_index in range(n_layers):
             # Layer 0 is outermost (closest to stock OD). Final layer's floor

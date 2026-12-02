@@ -779,6 +779,25 @@ def guessDepths(objshape, subs=None):
     return depth_params(clearance, safe, start, 1.0, 0.0, final, user_depths=None, equalstep=False)
 
 
+def evalStepDown(start, final, step, mode="Multi pass with equal steps"):
+    """evalStepDown(start, final, step, mode)
+    Helper method for operations which not use class depth_params
+    Returns step down value in accordace with selected mode
+
+    start:  top height
+    final:  bottom height
+    step:   default step down
+    mode:   Multi pass, Multi pass with equal steps or Single pass"""
+    if not Path.Geom.isStrictlyGreater(start, final):
+        return step
+    if mode == "Single pass":
+        return abs(start - final) + Path.Geom.Tolerance
+    if mode == "Multi pass with equal steps":
+        steps = Path.Geom.ceil(abs(start - final) / step)
+        return abs(start - final) / steps + Path.Geom.Tolerance
+    return step
+
+
 class depth_params:
     """calculates the intermediate depth values for various operations given the starting, ending, and stepdown parameters
     (self, clearance_height, safe_height, start_depth, step_down, z_finish_depth, final_depth, [user_depths=None], equalstep=False, single_pass=False)

@@ -2075,7 +2075,9 @@ class ObjectFlute(PathOp.ObjectOp):
 
         op_start_z = obj.StartDepth.Value
         op_final_z = obj.FinalDepth.Value
-        step_down = obj.StepDown.Value if obj.MultiPass else 999
+        step_down = PathUtils.evalStepDown(
+            op_start_z, op_final_z, obj.StepDown.Value, obj.StepDownMode
+        )
         axial_leave = getattr(obj, "AxialStockToLeave", None)
         axial_leave = axial_leave.Value if axial_leave is not None else 0.0
         finish_d = getattr(obj, "FinishDepth", None)

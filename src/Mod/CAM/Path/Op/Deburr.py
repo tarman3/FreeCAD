@@ -29,6 +29,7 @@ import Path.Op.EngraveBase as PathEngraveBase
 import Path.Op.Util as PathOpUtil
 import math
 
+from PathScripts import PathUtils
 from PySide.QtCore import QT_TRANSLATE_NOOP
 
 # lazily loaded modules
@@ -418,12 +419,12 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         if radius_top > radius_bottom:
             obj.Side = "Inside"
 
+        step = PathUtils.evalStepDown(0, depth, obj.StepDown.Value, obj.StepDownMode)
         zValues = []
-        if obj.MultiPass:
-            z = obj.StepDown.Value
-            while Path.Geom.isStrictlyLess(z, depth):
-                zValues.append(z)
-                z += obj.StepDown.Value
+        z = step
+        while Path.Geom.isStrictlyLess(z, depth):
+            zValues.append(z)
+            z += step
 
         zValues.append(depth)
         Path.Log.track(obj.Label, depth, zValues)
@@ -447,7 +448,7 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         obj.Direction = "CW"
         obj.Side = "Outside"
         obj.EntryPoint = 0
-        obj.MultiPass = False
+        obj.StepDownMode = "Single pass"
 
 
 def SetupProperties():

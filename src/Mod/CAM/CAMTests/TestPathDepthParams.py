@@ -129,8 +129,8 @@ class TestDepthCases(unittest.TestCase):
     def test005(self):
         """stepping down with equalstep=True"""
         args = {
-            "clearance_height": 10,
-            "safe_height": 5,
+            "clearance_height": 20,
+            "safe_height": 15,
             "start_depth": 10,
             "step_down": 3,
             "z_finish_step": 0,
@@ -148,8 +148,8 @@ class TestDepthCases(unittest.TestCase):
     def test006(self):
         """stepping down with equalstep=True and a finish depth"""
         args = {
-            "clearance_height": 10,
-            "safe_height": 5,
+            "clearance_height": 20,
+            "safe_height": 15,
             "start_depth": 10,
             "step_down": 3,
             "z_finish_step": 1,
@@ -166,8 +166,8 @@ class TestDepthCases(unittest.TestCase):
     def test007(self):
         """stepping down with stepdown greater than total depth"""
         args = {
-            "clearance_height": 10,
-            "safe_height": 5,
+            "clearance_height": 20,
+            "safe_height": 15,
             "start_depth": 10,
             "step_down": 20,
             "z_finish_step": 1,

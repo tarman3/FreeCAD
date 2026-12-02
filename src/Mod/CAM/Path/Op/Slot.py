@@ -544,7 +544,8 @@ class ObjectSlot(PathOp.ObjectOp):
             step_down=obj.StepDown.Value,
             z_finish_step=0,
             final_depth=obj.FinalDepth.Value,
-            single_pass=not obj.MultiPass,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
 
         # Main path generation

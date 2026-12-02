@@ -55,12 +55,13 @@ class ObjectOp(PathOp.ObjectOp):
         Do not overwrite, implement circularHoleFeatures(obj) instead"""
         return (
             PathOp.FeatureTool
+            | PathOp.FeatureBaseEdges
+            | PathOp.FeatureBaseFaces
+            | PathOp.FeatureCoolant
             | PathOp.FeatureDepths
             | PathOp.FeatureHeights
-            | PathOp.FeatureBaseFaces
-            | self.circularHoleFeatures(obj)
-            | PathOp.FeatureCoolant
             | PathOp.FeatureLinking
+            | self.circularHoleFeatures(obj)
         )
 
     def circularHoleFeatures(self, obj):

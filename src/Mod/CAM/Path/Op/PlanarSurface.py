@@ -896,7 +896,7 @@ class ObjectSurface(PathOp.ObjectOp):
         job = PathUtils.findParentJob(obj)
 
         self.opApplyPropertyDefaults(obj, job, self.addNewProps)
-        obj.MultiPass = False  # overwrite the default MultiPass
+        obj.StepDownMode = "Single pass"
 
         # need to overwrite the default depth calculations for facing
         d = None
@@ -1249,6 +1249,9 @@ class ObjectSurface(PathOp.ObjectOp):
         is_whole_model_job = not cutting_faces
         sample_interval = obj.SampleInterval.Value
         force_keep_down = obj.CutPattern in ("ZigZag", "CircularZigZag")
+        step_down = PathUtils.evalStepDown(
+            obj.StartDepth.Value, obj.FinalDepth.Value, obj.StepDown.Value, obj.StepDownMode
+        )
 
         options = {
             "depth_offset": obj.DepthOffset.Value,
@@ -1261,7 +1264,7 @@ class ObjectSurface(PathOp.ObjectOp):
             "lead_feed_percent": obj.LeadFeed,
             "lift_lead_z": obj.LeadLiftDistance.Value,
             "volumetric_percent": obj.VolumetricFeedPercent,
-            "is_multipass": obj.MultiPass,
+            "is_multipass": obj.StepDownMode.startswith("Multi"),
         }
 
         # Ensure we have cutting faces (Fallback to whole model if none selected)
@@ -1313,9 +1316,9 @@ class ObjectSurface(PathOp.ObjectOp):
                 )
 
             # D. Multi-pass operation
-            if obj.MultiPass:
+            if obj.StepDownMode.startswith("Multi"):
                 scan_lines = surface_postprocess.apply_multipass(
-                    scan_lines, obj.StartDepth.Value, obj.FinalDepth.Value, obj.StepDown.Value
+                    scan_lines, obj.StartDepth.Value, obj.FinalDepth.Value, step_down
                 )
 
             # E. Post-process and generate G-code for this group
@@ -1336,7 +1339,7 @@ class ObjectSurface(PathOp.ObjectOp):
                 clearance_z=obj.ClearanceHeight.Value,
                 start_z=obj.StartDepth.Value,
                 final_z=obj.FinalDepth.Value,
-                step_down=obj.StepDown.Value,
+                step_down=step_down,
                 options=options,
             )
             all_final_cmds.extend(group_cmds)
@@ -1356,7 +1359,7 @@ class ObjectSurface(PathOp.ObjectOp):
         min_z = obj.FinalDepth.Value
         max_z = obj.StartDepth.Value
         depth_offset = obj.DepthOffset.Value
-        step_down = obj.StepDown.Value
+        step_down = PathUtils.evalStepDown(max_z, min_z, obj.StepDown.Value, obj.StepDownMode)
         cut_climb = obj.CutMode == "Climb"
 
         # If SampleInterval is already this fine, standard dropcutter is faster
@@ -1452,6 +1455,9 @@ class ObjectSurface(PathOp.ObjectOp):
         step_over = (obj.StepOver / 100.0) * tool_diam
         stock_to_leave = obj.StockToLeave.Value
         depth_offset = obj.DepthOffset.Value
+        step_down = PathUtils.evalStepDown(
+            obj.StartDepth.Value, obj.FinalDepth.Value, obj.StepDown.Value, obj.StepDownMode
+        )
 
         # Start Point handling
         start_point = self.startPoint(obj) if getattr(obj, "UseStartPoint", False) else None
@@ -1516,7 +1522,7 @@ class ObjectSurface(PathOp.ObjectOp):
             shape_copy,
             obj.StartDepth.Value,
             obj.FinalDepth.Value,
-            obj.StepDown.Value,
+            step_down,
             clear_planar_only,
             is_triangulated,
         )

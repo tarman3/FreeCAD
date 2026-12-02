@@ -617,7 +617,7 @@ class ObjectWaterline(PathOp.ObjectOp):
         job = PathUtils.findParentJob(obj)
 
         self.opApplyPropertyDefaults(obj, job, self.addNewProps)
-        obj.MultiPass = False  # overwrite the default MultiPass
+        obj.StepDownMode = "Single pass"
 
         # need to overwrite the default depth calculations for facing
         d = None
@@ -902,7 +902,8 @@ class ObjectWaterline(PathOp.ObjectOp):
             step_down=obj.StepDown.Value,
             z_finish_step=0,
             final_depth=obj.FinalDepth.Value,
-            single_pass=not obj.MultiPass,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
         self.midDep = (obj.StartDepth.Value + obj.FinalDepth.Value) / 2.0
 
@@ -1832,7 +1833,8 @@ class ObjectWaterline(PathOp.ObjectOp):
             step_down=obj.StepDown.Value,
             z_finish_step=0,
             final_depth=finDep,
-            single_pass=not obj.MultiPass,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
 
         depthparams = list(depthParams)
