@@ -324,10 +324,10 @@ class CAMSimulation:
         self.operations = []
         allhidden = all(
             not op.Visibility
-            for op in PathUtils.getOperations(j)
+            for op in PathUtils.getOperations(j, unpackArrays=True)
             if PathUtil.opProperty(op, "Active")
         )
-        for op in PathUtils.getOperations(j):
+        for op in PathUtils.getOperations(j, unpackArrays=True):
             if PathUtil.opProperty(op, "Active"):
                 listItem = QtGui.QListWidgetItem(op.ViewObject.Icon, op.Label)
                 listItem.setFlags(listItem.flags() | QtCore.Qt.ItemIsUserCheckable)
