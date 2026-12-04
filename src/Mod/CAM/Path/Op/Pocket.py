@@ -124,120 +124,9 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
     def opUpdateDepths(self, obj):
         """opUpdateDepths(obj) ... Implement special depths calculation."""
         # Set Final Depth to bottom of model if whole model is used
-        if not obj.Base or len(obj.Base) == 0:
-            if len(self.job.Model.Group) == 1:
-                finDep = self.job.Model.Group[0].Shape.BoundBox.ZMin
-            else:
-                finDep = min([m.Shape.BoundBox.ZMin for m in self.job.Model.Group])
+        if not obj.Base:
+            finDep = min(m.Shape.BoundBox.ZMin for m in self.job.Model.Group)
             obj.setExpression("OpFinalDepth", "{} mm".format(finDep))
-
-    def areaOpShapes(self, obj):
-        """areaOpShapes(obj) ... return shapes representing the solids to be removed."""
-        Path.Log.track()
-
-        subObjTups = []
-        removalshapes = []
-
-        if obj.Base:
-            Path.Log.debug("base items exist.  Processing... ")
-            for base in self.baseShapes(obj):
-                Path.Log.debug("baseShapes item: {}".format(base))
-
-                # Check if all subs are faces
-                allSubsFaceType = True
-                Faces = []
-                for sub in base[1]:
-                    if "Face" in sub:
-                        face = getattr(base[0].Shape, sub)
-                        Faces.append(face)
-                        subObjTups.append((sub, face))
-                    else:
-                        allSubsFaceType = False
-                        break
-
-                if len(Faces) == 0:
-                    allSubsFaceType = False
-
-                if allSubsFaceType is True and obj.HandleMultipleFeatures == "Collectively":
-                    fzmin, fzmax = self.getMinMaxOfFaces(Faces)
-                    if obj.FinalDepth.Value < fzmin:
-                        Path.Log.warning(
-                            translate(
-                                "CAM",
-                                "Final depth set below ZMin of face(s) selected.",
-                            )
-                        )
-
-                    if obj.AdaptivePocketStart is True or obj.AdaptivePocketFinish is True:
-                        pocketTup = self.calculateAdaptivePocket(obj, base, subObjTups)
-                        if pocketTup is not False:
-                            obj.removalshape = pocketTup[0]
-                            removalshapes.append(pocketTup)  # (shape, isHole, detail)
-                    else:
-                        shape = Part.makeCompound(Faces)
-                        env = PathUtils.getEnvelope(
-                            base[0].Shape, subshape=shape, depthparams=self.depthparams
-                        )
-                        rawRemovalShape = env.cut(base[0].Shape)
-                        faceExtrusions = [f.extrude(FreeCAD.Vector(0.0, 0.0, 1.0)) for f in Faces]
-                        obj.removalshape = _identifyRemovalSolids(rawRemovalShape, faceExtrusions)
-                        removalshapes.append(
-                            (obj.removalshape, False, "3DPocket")
-                        )  # (shape, isHole, detail)
-                else:
-                    for sub in base[1]:
-                        if "Face" in sub:
-                            shape = Part.makeCompound([getattr(base[0].Shape, sub)])
-                        else:
-                            edges = [getattr(base[0].Shape, sub) for sub in base[1]]
-                            shape = Part.makeFace(edges, "Part::FaceMakerSimple")
-
-                        env = PathUtils.getEnvelope(
-                            base[0].Shape, subshape=shape, depthparams=self.depthparams
-                        )
-                        rawRemovalShape = env.cut(base[0].Shape)
-                        faceExtrusions = [shape.extrude(FreeCAD.Vector(0.0, 0.0, 1.0))]
-                        obj.removalshape = _identifyRemovalSolids(rawRemovalShape, faceExtrusions)
-                        removalshapes.append((obj.removalshape, False, "3DPocket"))
-
-        else:  # process the job base object as a whole
-            Path.Log.debug("processing the whole job base object")
-            for base in self.model:
-                if obj.ProcessStockArea is True:
-                    job = PathUtils.findParentJob(obj)
-
-                    stockEnvShape = PathUtils.getEnvelope(
-                        job.Stock.Shape, subshape=None, depthparams=self.depthparams
-                    )
-
-                    rawRemovalShape = stockEnvShape.cut(base.Shape)
-                else:
-                    env = PathUtils.getEnvelope(
-                        base.Shape, subshape=None, depthparams=self.depthparams
-                    )
-                    rawRemovalShape = env.cut(base.Shape)
-
-                # Identify target removal shapes after cutting envelope with base shape
-                removalSolids = [
-                    s
-                    for s in rawRemovalShape.Solids
-                    if Path.Geom.isRoughly(s.BoundBox.ZMax, rawRemovalShape.BoundBox.ZMax)
-                ]
-
-                # Fuse multiple solids
-                if len(removalSolids) > 1:
-                    seed = removalSolids[0]
-                    for tt in removalSolids[1:]:
-                        fusion = seed.fuse(tt)
-                        seed = fusion
-                    removalShape = seed
-                else:
-                    removalShape = removalSolids[0]
-
-                obj.removalshape = removalShape
-                removalshapes.append((obj.removalshape, False, "3DPocket"))
-
-        return removalshapes
 
     def areaOpSetDefaultValues(self, obj, job):
         """areaOpSetDefaultValues(obj, job) ... set default values"""
@@ -248,6 +137,94 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
         obj.AdaptivePocketFinish = False
         obj.ProcessStockArea = False
         obj.FinishingPasses = (0, 0, 999999, 1)
+
+    def areaOpShapes(self, obj):
+        print("Pocket areaOpShapes")
+        """areaOpShapes(obj) ... return shapes representing the solids to be removed."""
+        Path.Log.track()
+
+        self.tol = self.job.GeometryTolerance.Value or 0.01
+
+        subObjTups = []
+        removalshapes = []
+
+        if not obj.Base:
+            return []
+
+        Path.Log.debug("base items exist.  Processing... ")
+        for base, subNames in self.baseShapes(obj):
+            Path.Log.debug(f"baseShapes item: {base, subNames}")
+
+            # Check if all subs are faces
+            allSubsFaceType = True
+            Faces = []
+            for subName in subNames:
+                if "Face" in subName:
+                    face = getattr(base.Shape, subName)
+                    Faces.append(face)
+                    subObjTups.append((subName, face))
+                else:
+                    allSubsFaceType = False
+                    break
+
+            if not Faces:
+                allSubsFaceType = False
+
+            if allSubsFaceType is True and obj.HandleMultipleFeatures == "Collectively":
+                fzmin, _ = self.getMinMaxOfFaces(Faces)
+                if obj.FinalDepth.Value < fzmin:
+                    Path.Log.warning(
+                        translate(
+                            "CAM",
+                            "Final depth set below ZMin of face(s) selected.",
+                        )
+                    )
+
+                if obj.AdaptivePocketStart is True or obj.AdaptivePocketFinish is True:
+                    pocketTup = self.calculateAdaptivePocket(obj, (base, subNames), subObjTups)
+                    if pocketTup is not False:
+                        obj.removalshape = pocketTup[0]
+                        removalshapes.append(pocketTup)  # (shape, isHole, detail)
+                else:
+                    shape = Part.makeCompound(Faces)
+                    env = PathUtils.getEnvelope(
+                        base.Shape, subshape=shape, depthparams=self.depthparams
+                    )
+                    rawRemovalShape = env.cut(base.Shape)
+                    faceExtrusions = [f.extrude(FreeCAD.Vector(0.0, 0.0, 1.0)) for f in Faces]
+                    obj.removalshape = _identifyRemovalSolids(rawRemovalShape, faceExtrusions)
+                    removalshapes.append(
+                        (obj.removalshape, False, "3DPocket")
+                    )  # (shape, isHole, detail)
+            else:
+                for subName in subNames:
+                    if "Face" in subName:
+                        shape = Part.makeCompound([getattr(base.Shape, subName)])
+                    else:
+                        edges = [getattr(base.Shape, subName) for subName in subNames]
+                        shape = Part.makeFace(edges, "Part::FaceMakerSimple")
+
+                    env = PathUtils.getEnvelope(
+                        base.Shape, subshape=shape, depthparams=self.depthparams
+                    )
+                    rawRemovalShape = env.cut(base.Shape)
+                    faceExtrusions = [shape.extrude(FreeCAD.Vector(0.0, 0.0, 1.0))]
+                    obj.removalshape = _identifyRemovalSolids(rawRemovalShape, faceExtrusions)
+                    removalshapes.append((obj.removalshape, False, "3DPocket"))
+
+        self.depthparams = PathUtils.depth_params(
+            clearance_height=obj.ClearanceHeight.Value,
+            safe_height=obj.SafeHeight.Value,
+            start_depth=obj.StartDepth.Value,
+            step_down=obj.StepDown.Value,
+            z_finish_step=obj.FinishDepth.Value,
+            final_depth=min(sh.BoundBox.ZMin for sh, _, _ in removalshapes),
+            user_depths=None,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
+        )
+
+        return removalshapes
 
     # methods for eliminating air milling with some pockets: adaptive start and finish
     def calculateAdaptivePocket(self, obj, base, subObjTups):
@@ -588,7 +565,7 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                             shared.append((sub1, face1, ei1))
                             touching[sub1].append(ei1)
                             touching[sub2].append(ei2)
-        # Efor
+
         # Remove duplicates from edge lists
         for key, value in touching.items():
             touchingCleaned[key] = []
@@ -650,7 +627,7 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
         """findCommonVertexIndexes(edge1, edge2, show=False)
         Compare vertexes of two edges to identify a common vertex.
         Returns the vertex index of edge1 to which edge2 is connected"""
-        if show is True:
+        if show:
             Path.Log.info("New findCommonVertex()... ")
 
         listOne = edge1.Vertexes
@@ -658,10 +635,10 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
 
         # Find common vertexes
         for oIdx, o in enumerate(listOne):
-            if show is True:
+            if show:
                 Path.Log.info("   one ({}, {}, {})".format(o.X, o.Y, o.Z))
             for t in listTwo:
-                if show is True:
+                if show:
                     Path.Log.error("two ({}, {}, {})".format(t.X, t.Y, t.Z))
                 if o.X == t.X and o.Y == t.Y and o.Z == t.Z:
                     if show:
@@ -756,7 +733,7 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                 else:
                     # no attachment found
                     save = True
-            # Efor
+
             if save is True:
                 searched.append(h2)
                 if len(holds) == 0 and len(grps) == 1:
@@ -764,8 +741,8 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
                     grps.append([h0])
                     attachments = updateAttachments(grps)
                     holds.extend(searched)
+
             loops += 1
-        # Ewhile
 
         low = []
         high = []
@@ -801,20 +778,20 @@ class ObjectPocket(PathPocketBase.ObjectPocket):
 
         return (low, high)
 
-    def getMinMaxOfFaces(self, Faces):
+    def getMinMaxOfFaces(self, shapes):
         """getMinMaxOfFaces(Faces)
         return the zmin and zmax values for given set of faces or edges."""
-        zmin = min(sh.BoundBox.ZMin for sh in Faces)
-        zmax = max(sh.BoundBox.ZMax for sh in Faces)
+        zmin = min(sh.BoundBox.ZMin for sh in shapes)
+        zmax = max(sh.BoundBox.ZMax for sh in shapes)
         return zmin, zmax
 
 
-def _identifyRemovalSolids(sourceShape, commonShapes):
+def _identifyRemovalSolids(sourceShape, commonShapes, tol=0.01):
     """_identifyRemovalSolids(sourceShape, commonShapes)
     Loops through solids in sourceShape to identify commonality with solids in commonShapes.
     The sourceShape solids with commonality are returned as Part.Compound shape."""
     common = Part.makeCompound(commonShapes)
-    removalSolids = [s for s in sourceShape.Solids if s.common(common).Volume > 0.0]
+    removalSolids = [s for s in sourceShape.Solids if s.common(common, tol).Volume > 0]
     return Part.makeCompound(removalSolids)
 
 
@@ -823,24 +800,24 @@ def _extrudeBaseDown(base):
     Extrudes and fuses all non-vertical faces downward to a level 1.0 mm below base ZMin."""
     allExtrusions = []
     zMin = base.Shape.BoundBox.ZMin
-    bbFace = Path.Geom.makeBoundBoxFace(base.Shape.BoundBox, offset=5.0)
-    bbFace.translate(FreeCAD.Vector(0.0, 0.0, float(int(base.Shape.BoundBox.ZMin - 5.0))))
-    direction = FreeCAD.Vector(0.0, 0.0, -1.0)
+    bbFace = Path.Geom.makeBoundBoxFace(base.Shape.BoundBox, offset=5)
+    bbFace.translate(FreeCAD.Vector(0, 0, int(base.Shape.BoundBox.ZMin - 5)))
+    direction = FreeCAD.Vector(0, 0, -1)
 
     # Make projections of each non-vertical face and extrude it
     for f in base.Shape.Faces:
         fbb = f.BoundBox
-        if not Path.Geom.isRoughly(f.normalAt(0, 0).z, 0.0):
+        if not Path.Geom.isRoughly(f.normalAt(0, 0).z, 0):
             pp = bbFace.makeParallelProjection(f.Wires[0], direction)
             face = Part.Face(Part.Wire(pp.Edges))
-            face.translate(FreeCAD.Vector(0.0, 0.0, fbb.ZMin))
-            ext = face.extrude(FreeCAD.Vector(0.0, 0.0, zMin - fbb.ZMin - 1.0))
+            face.translate(FreeCAD.Vector(0, 0, fbb.ZMin))
+            ext = face.extrude(FreeCAD.Vector(0, 0, zMin - fbb.ZMin - 1))
             allExtrusions.append(ext)
 
     # Fuse all extrusions together
     seed = allExtrusions.pop()
     fusion = seed.fuse(allExtrusions)
-    fusion.translate(FreeCAD.Vector(0.0, 0.0, zMin - fusion.BoundBox.ZMin - 1.0))
+    fusion.translate(FreeCAD.Vector(0, 0, zMin - fusion.BoundBox.ZMin - 1))
 
     return fusion.cut(base.Shape)
 
