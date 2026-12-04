@@ -31,11 +31,11 @@
 
 import Path
 import Path.Base.FeedRate as PathFeedRate
-import Path.Base.Generator.helix as helix
-import Path.Base.Generator.spiral as spiral
+from Path.Base.Generator import helix
+from Path.Base.Generator import spiral
 import Path.Op.Base as PathOp
 import Path.Op.Util as PathOpUtil
-import PathScripts.PathUtils as PathUtils
+from PathScripts import PathUtils
 import FreeCAD
 import time
 import json
@@ -59,7 +59,6 @@ from lazy_loader.lazy_loader import LazyLoader
 
 Part = LazyLoader("Part", globals(), "Part")
 TechDraw = LazyLoader("TechDraw", globals(), "TechDraw")
-FeatureExtensions = LazyLoader("Path.Op.FeatureExtension", globals(), "Path.Op.FeatureExtension")
 DraftGeomUtils = LazyLoader("DraftGeomUtils", globals(), "DraftGeomUtils")
 
 
@@ -241,6 +240,8 @@ def GenerateGCode(op, obj, adaptiveResults):
             z_finish_step=finishStep,
             final_depth=region.get("BottomDepth", obj.FinalDepth.Value),
             user_depths=None,
+            equalstep=obj.StepDownMode == "Multi pass with equal steps",
+            single_pass=obj.StepDownMode == "Single pass",
         )
 
         for passEndDepth in depthParams.data:
@@ -616,9 +617,9 @@ def ExecuteModelAware(op, obj):
         # keeping a reference to the region without requiring we calculate the
         # toolpath once per step down OR forcing all stepdowns of a region into
         # a single list.
-        regionOps = list()
-        outsidePathArray2dDepthTuples = list()
-        insidePathArray2dDepthTuples = list()
+        regionOps = []
+        outsidePathArray2dDepthTuples = []
+        insidePathArray2dDepthTuples = []
         # NOTE: Make sure the depth lists are sorted for use in order-by-depth
         # and order-by-region algorithms below
         # NOTE: Pretty sure sorting is already guaranteed by how these are
@@ -775,13 +776,13 @@ def ExecuteModelAware(op, obj):
 
             # Sort regions to cut by either depth or area.
             # TODO: Bonus points for ordering to minimize rapids
-            cutlist = list()
+            cutlist = []
             # NOTE: alltuples is sorted by depth already
             alltuples = outsidePathArray2dDepthTuples + insidePathArray2dDepthTuples
             # Create sorted list of unique depths
             depths = [d for t in alltuples for d in t[0]]
             # NOTE: reverse because we cut top-down!
-            depths = sorted(list(set(depths)), reverse=True)
+            depths = sorted(set(depths), reverse=True)
             if obj.OrderCutsByRegion:
                 # Translate child ID numbers to an actual reference to the
                 # associated tuple
@@ -804,7 +805,7 @@ def ExecuteModelAware(op, obj):
 
             # need to convert results to python object to be JSON serializable
             stepdown = max(obj.StepDown.Value, _ADAPTIVE_MIN_STEPDOWN)
-            adaptiveResults = list()
+            adaptiveResults = []
             for depths, region in cutlist:
                 for result in region["toolpaths"]:
                     # Top depth is the height where the helix starts for a
@@ -961,7 +962,7 @@ def projectFacesToXY(faces, minEdgeLength=1e-10):
                 outfaces.append(oface)
         # For other cases, projecting the wires to a plane should suffice
         else:
-            facewires = list()
+            facewires = []
             for w in f.Wires:
                 if w.isClosed():
                     projwire = projface.makeParallelProjection(w, projdir).Wires[0]
@@ -1018,8 +1019,8 @@ def _workingEdgeHelperRoughing(op, obj, depths):
     # Final calculated regions- list of dicts with entries:
     # "region" - actual shape
     # "depths" - list of depths this region applies to
-    insideRegions = list()
-    outsideRegions = list()
+    insideRegions = []
+    outsideRegions = []
 
     # Multiple input solids can be selected- make a single part out of them,
     # will process each solid separately as appropriate
@@ -1137,30 +1138,17 @@ def _workingEdgeHelperManual(op, obj, depths):
     # Final calculated regions- list of dicts with entries:
     # "region" - actual shape
     # "depths" - list of depths this region applies to
-    insideRegions = list()
-    outsideRegions = list()
+    insideRegions = []
+    outsideRegions = []
 
-    # User selections, with extensions
-    selectedRegions = list()
-    selectedEdges = list()
-
-    # Get extensions and identify faces to avoid
-    extensions = FeatureExtensions.getExtensions(obj)
-    avoidFeatures = [e for e in extensions if e.avoid]
-
-    # Similarly, expand selected regions with extensions
-    for ext in extensions:
-        if not ext.avoid:
-            if wire := ext.getWire():
-                # NOTE: Can NOT just make a face directly, since that just gives
-                # the outside profile and removes internal holes
-                for f in ext.getExtensionFaces(wire):
-                    selectedRegions.extend(f.Faces)
+    # User selections
+    selectedRegions = []
+    selectedEdges = []
 
     for base, subs in op.baseShapes(obj):
         for sub in subs:
             element = base.Shape.getElement(sub)
-            if sub.startswith("Face") and sub not in avoidFeatures:
+            if sub.startswith("Face"):
                 shape = Part.Face(element.OuterWire) if obj.UseOutline else element
                 selectedRegions.append(shape)
             # Omit vertical edges, since they project to nothing in the XY plane
@@ -1184,7 +1172,7 @@ def _workingEdgeHelperManual(op, obj, depths):
     # When looking for selected edges, project to a single plane first, THEN try
     # to find wires. Take all the resulting wires and make faces in one shot to
     # make bullseye-style cutouts where selected wires nest.
-    edgefaces = list()
+    edgefaces = []
     if selectedEdges:
         pp = [projface.makeParallelProjection(e, projdir).Wires[0] for e in selectedEdges]
         ppe = []
@@ -1192,6 +1180,16 @@ def _workingEdgeHelperManual(op, obj, depths):
             ppe += w.Edges
         edgeWires = DraftGeomUtils.findWires(ppe)
         edgefaces = Part.makeFace(edgeWires).Faces
+
+    if obj.ExtensionOffset:
+        solids = [m.Shape for m in op.model if m.Shape.Faces]
+        tol = op.job.GeometryTolerance.Value
+        selectedRegions = PathUtils.getExtendedFaces(
+            selectedRegions, obj.ExtensionOffset.Value, solids, tol=tol
+        )
+        edgefaces = PathUtils.getExtendedFaces(
+            edgefaces, obj.ExtensionOffset.Value, solids, tol=tol
+        )
 
     selectedRefined = projectFacesToXY(selectedRegions + edgefaces)
 
@@ -1290,50 +1288,41 @@ def _get_working_edges(op, obj):
     Additional modifications to selected region(face), such as extensions,
     should be placed within this function.
     """
-    all_regions = list()
-    edge_list = list()
-    rawEdges = list()
-
-    # Get extensions and identify faces to avoid
-    extensions = FeatureExtensions.getExtensions(obj)
-    avoidFeatures = [e.feature for e in extensions if e.avoid]
+    all_regions = []
+    edge_list = []
+    rawEdges = []
 
     # Get faces selected by user
     for base, subs in op.baseShapes(obj):
         for sub in subs:
             if sub.startswith("Face"):
-                if sub not in avoidFeatures:
-                    if obj.UseOutline:
-                        face = base.Shape.getElement(sub)
-                        # get outline with wire_A method used in PocketShape, but it does not play nicely later
-                        # wire_A = TechDraw.findShapeOutline(face, 1, FreeCAD.Vector(0.0, 0.0, 1.0))
-                        wire_B = face.OuterWire
-                        shape = Part.Face(wire_B)
-                    else:
-                        shape = base.Shape.getElement(sub)
-                    all_regions.append(shape)
+                if obj.UseOutline:
+                    face = base.Shape.getElement(sub)
+                    # get outline with wire_A method used in PocketShape, but it does not play nicely later
+                    # wire_A = TechDraw.findShapeOutline(face, 1, FreeCAD.Vector(0.0, 0.0, 1.0))
+                    wire_B = face.OuterWire
+                    shape = Part.Face(wire_B)
+                else:
+                    shape = base.Shape.getElement(sub)
+                all_regions.append(shape)
             elif sub.startswith("Edge"):
-                if sub not in avoidFeatures:
-                    rawEdges.append(base.Shape.getElement(sub))
+                # Save edges for later processing
+                rawEdges.append(base.Shape.getElement(sub))
     # Efor
 
     # Process selected edges
-    if rawEdges:
-        edgeWires = DraftGeomUtils.findWires(rawEdges)
-        if edgeWires:
-            for w in edgeWires:
-                for e in w.Edges:
-                    edge_list.append([discretize(e)])
+    for se in Part.sortEdges(rawEdges):
+        wire = Part.Wire(se)
+        if wire.isClosed():
+            all_regions.append(Part.Face(wire))
 
-    # Apply regular Extensions
-    op.exts = []
-    for ext in extensions:
-        if not ext.avoid:
-            wire = ext.getWire()
-            if wire:
-                for f in ext.getExtensionFaces(wire):
-                    op.exts.append(f)
-                    all_regions.append(f)
+    # Expand selected regions with extensions
+    if obj.ExtensionOffset:
+        solids = [m.Shape for m in op.model if m.Shape.Faces]
+        tol = op.job.GeometryTolerance.Value
+        all_regions = PathUtils.getExtendedFaces(
+            all_regions, obj.ExtensionOffset.Value, solids, tol=tol
+        )
 
     # Second face-combining method attempted
     horizontal = Path.Geom.combineHorizontalFaces(all_regions)
@@ -1370,6 +1359,8 @@ def _getWorkingEdgesModelAware(op, obj):
         z_finish_step=0.0,
         final_depth=obj.FinalDepth.Value,
         user_depths=None,
+        equalstep=obj.StepDownMode == "Multi pass with equal steps",
+        single_pass=obj.StepDownMode == "Single pass",
     )
 
     # d < op.stock.Shape.BoundBox.ZMax may be true even if slicing at that
@@ -1409,7 +1400,7 @@ def _getWorkingEdgesModelAware(op, obj):
     idnumber = 0
     for r in insideRegions + outsideRegions:
         r["id"] = idnumber
-        r["children"] = list()
+        r["children"] = []
         idnumber += 1
 
     # NOTE: Inside and outside regions are inverses of each other
@@ -1504,7 +1495,7 @@ def _getWorkingEdgesModelAware(op, obj):
 
     # Create discretized regions
     def _createDiscretizedRegions(regionDicts):
-        discretizedRegions = list()
+        discretizedRegions = []
         for rdict in regionDicts:
             discretizedRegions.append(
                 {
@@ -1522,12 +1513,12 @@ def _getWorkingEdgesModelAware(op, obj):
     # NOTE: REMINDER: This is notably different from machining regions- just
     # a dict with depth: region entries, single depth for easy lookup
     stockDiscretized = {}
-    for d in stockProjectionDict:
-        discretizedEdges = list()
-        for a in stockProjectionDict[d].Faces:
+    for key, value in stockProjectionDict.items():
+        discretizedEdges = []
+        for a in value.Faces:
             for w in a.Wires:
                 discretizedEdges.append([discretize(w)])
-        stockDiscretized[d] = discretizedEdges
+        stockDiscretized[key] = discretizedEdges
 
     # Return found inside and outside regions/depths. Up to the caller to decide
     # which ones it cares about.
@@ -1550,7 +1541,7 @@ class PathAdaptive(PathOp.ObjectOp):
             | PathOp.FeatureHeights
             | PathOp.FeatureBaseGeometry
             | PathOp.FeatureCoolant
-            | PathOp.FeatureLocations
+            | PathOp.FeatureExtension
         )
 
     @classmethod
@@ -1579,7 +1570,7 @@ class PathAdaptive(PathOp.ObjectOp):
         if dataType == "raw":
             return enums
 
-        data = list()
+        data = []
         idx = 0 if dataType == "translated" else 1
 
         Path.Log.debug(enums)
@@ -1819,8 +1810,6 @@ class PathAdaptive(PathOp.ObjectOp):
 
         obj.setEditorMode("removalshape", 2)  # hide
 
-        FeatureExtensions.initialize_properties(obj)
-
     def opSetDefaultValues(self, obj, job):
         obj.Side = "Inside"
         obj.OperationType = "Clearing"
@@ -1845,7 +1834,6 @@ class PathAdaptive(PathOp.ObjectOp):
         obj.UseRestMachining = False
         obj.OrderCutsByRegion = False
         obj.ModelAwareExperiment = False
-        FeatureExtensions.set_default_property_values(obj, job)
 
     def opExecute(self, obj):
         """opExecute(obj) ... called whenever the receiver needs to be recalculated.
@@ -2019,8 +2007,6 @@ class PathAdaptive(PathOp.ObjectOp):
             )
             obj.StepOverPercent = float(oldValue)
 
-        FeatureExtensions.initialize_properties(obj)
-
 
 def SetupProperties():
     setup = [
@@ -2045,6 +2031,7 @@ def SetupProperties():
         "UseOutline",
         "UseRestMachining",
         "OrderCutsByRegion",
+        "ExtensionOffset",
     ]
     return setup
 

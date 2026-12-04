@@ -82,8 +82,8 @@ def waiting_effects(function):
 
 
 # set at 4 decimal places for testing
-def fmt(val):
-    return format(val, ".4f")
+def fmt(val, prec=4):
+    return f"{val:.{prec}f}"
 
 
 def segments(poly):
@@ -420,8 +420,7 @@ def getOffsetArea(
     fcShape,
     offset,
     removeHoles=False,
-    # Default: XY plane
-    plane=Part.makeCircle(10),
+    plane=None,
     tolerance=1e-4,
 ):
     """Make an offset area of a shape, projected onto a plane.
@@ -430,6 +429,9 @@ def getOffsetArea(
     based on notes by @sliptonic at this webpage:
     https://github.com/sliptonic/FreeCAD/wiki/PathArea-notes."""
     Path.Log.debug("getOffsetArea()")
+
+    if plane is None:  # default plane XY
+        Part.makeCircle(10)
 
     areaParams = {}
     areaParams["Offset"] = offset
@@ -454,6 +456,41 @@ def getOffsetArea(
     if not offsetShape.Faces:
         return False
     return offsetShape
+
+
+def getExtendedFaces(faces, offset, solids, cut_original=False, tol=0.01):
+    """getExtended(faces, offset, solids)
+    Get offset from face(s) and cut solids from it
+    Cut solids also from original face(s) if cut_original is True
+    Return list of original face(s) and extensions
+    """
+    extensions = []
+    if isinstance(faces, Part.Face):
+        faces = [faces]
+    for face in faces:
+        if cut_original:
+            cface = face.copy()
+            translate_dist = face.BoundBox.ZLength + Path.Geom.Tolerance
+            cface.translate(FreeCAD.Vector(0, 0, translate_dist))
+            cface = cface.cut(solids)
+            cface.translate(FreeCAD.Vector(0, 0, -translate_dist))
+            extensions.extend(cface.Faces)
+        else:
+            extensions.extend(face.Faces)
+        if not offset:
+            continue
+        plane = makeWorkplane(face)
+        oface = getOffsetArea(face, offset, plane=plane, tolerance=tol)
+        if not oface:
+            Path.Log.warning("Extension error: getOffsetArea() failed")
+            continue
+        ext = oface.cut(solids)
+        if ext.isNull() or not ext.Faces:
+            Path.Log.warning("Extension error: cut() failed")
+            continue
+        extensions.extend(ext.Faces)  # ext can be a Face or Shell
+
+    return extensions
 
 
 def reverseEdge(e):
@@ -607,6 +644,32 @@ def addToJob(obj, jobname=None):
     return job
 
 
+def getOperations(obj, addGroups=False):
+    """getOperations() ... returns all operations from job or group, includes sub groups
+    addGroups: returns list with group objects"""
+
+    def getOpsFromGroup(group):
+        operations = []
+        for candidate in group.Group:
+            if hasattr(candidate, "Path"):
+                operations.append(candidate)
+            elif hasattr(candidate, "Group"):
+                if addGroups:
+                    operations.append(candidate)
+                operations.extend(getOpsFromGroup(candidate))
+        return operations
+
+    if getattr(obj, "Proxy", None) and obj.Proxy.__module__ == "Path.Main.Job":
+        group = getattr(obj, "Operations", None)
+    elif hasattr(obj, "Group"):
+        group = obj
+    elif getattr(obj, "__module__", None) == "CAMTests.PostTestMocks":
+        return obj.Operations.Group  # needed for tests with mocks objects
+    else:
+        group = None
+    return getOpsFromGroup(group) if group else []
+
+
 def sort_locations(locations, keys, attractors=None):
     """sort holes by the nearest neighbor method
     keys: two-element list of keys for X and Y coordinates. for example ['x','y']
@@ -705,21 +768,40 @@ def guessDepths(objshape, subs=None):
         fbb = subobj.BoundBox  # feature boundbox
         start = fbb.ZMax
 
-        if fbb.ZMax == fbb.ZMin and fbb.ZMax == bb.ZMax:  # top face
-            final = fbb.ZMin
-        elif fbb.ZMax > fbb.ZMin and fbb.ZMax == bb.ZMax:  # vertical face, full cut
-            final = fbb.ZMin
-        elif fbb.ZMax > fbb.ZMin and fbb.ZMin > bb.ZMin:  # internal vertical wall
-            final = fbb.ZMin
-        elif fbb.ZMax == fbb.ZMin and fbb.ZMax > bb.ZMin:  # face/shelf
+        if (
+            (fbb.ZMax == fbb.ZMin and fbb.ZMax == bb.ZMax)  # top face
+            or (fbb.ZMax > fbb.ZMin and fbb.ZMax == bb.ZMax)  # vertical face, full cut
+            or (fbb.ZMax > fbb.ZMin and fbb.ZMin > bb.ZMin)  # internal vertical wall
+            or (fbb.ZMax == fbb.ZMin and fbb.ZMax > bb.ZMin)  # face/shelf
+        ):
             final = fbb.ZMin
 
     return depth_params(clearance, safe, start, 1.0, 0.0, final, user_depths=None, equalstep=False)
 
 
+def evalStepDown(start, final, step, mode="Multi pass with equal steps"):
+    """evalStepDown(start, final, step, mode)
+    Helper method for operations which not use class depth_params
+    Returns step down value in accordace with selected mode
+
+    start:  top height
+    final:  bottom height
+    step:   default step down
+    mode:   Multi pass, Multi pass with equal steps or Single pass"""
+    work_dist = abs(start - final)
+    if Path.Geom.isRoughly(work_dist, 0):
+        return step
+    if mode == "Single pass":
+        return work_dist + Path.Geom.Tolerance
+    if mode == "Multi pass with equal steps":
+        steps = Path.Geom.ceil(work_dist / step)
+        return work_dist / steps + Path.Geom.Tolerance
+    return step
+
+
 class depth_params:
     """calculates the intermediate depth values for various operations given the starting, ending, and stepdown parameters
-    (self, clearance_height, safe_height, start_depth, step_down, z_finish_depth, final_depth, [user_depths=None], equalstep=False)
+    (self, clearance_height, safe_height, start_depth, step_down, z_finish_depth, final_depth, [user_depths=None], equalstep=False, single_pass=False)
 
         Note: if user_depths are supplied, only user_depths will be used.
 
@@ -731,6 +813,7 @@ class depth_params:
         final_depth:        Lowest point of the cutting operation
         user_depths:        List of specified depths
         equalstep:          Boolean.  If True, steps down except Z_finish_depth will be balanced.
+        single_pass:        Boolean.  If True, use only lowest depth
     """
 
     def __init__(
@@ -743,17 +826,21 @@ class depth_params:
         final_depth,
         user_depths=None,
         equalstep=False,
+        single_pass=False,
     ):
-        """self, clearance_height, safe_height, start_depth, step_down, z_finish_depth, final_depth, [user_depths=None], equalstep=False"""
+        """self, clearance_height, safe_height, start_depth, step_down, z_finish_depth, final_depth, [user_depths=None], equalstep=False, single_pass=False"""
+
+        if not Path.Geom.isStrictlyGreater(step_down, 0):
+            raise ValueError("step_down must be greater than zero")
 
         self.__clearance_height = clearance_height
         self.__safe_height = safe_height
         self.__start_depth = start_depth
-        self.__step_down = math.fabs(step_down)
+        self.__step_down = step_down
         self.__z_finish_step = math.fabs(z_finish_step)
         self.__final_depth = final_depth
         self.__user_depths = user_depths
-        self.data = self.__get_depths(equalstep=equalstep)
+        self.data = self.__get_depths(equalstep=equalstep, singlePass=single_pass)
         self.index = 0
 
         if self.__z_finish_step > self.__step_down:
@@ -830,23 +917,27 @@ class depth_params:
         """
         return self.__user_depths
 
-    def __get_depths(self, equalstep=False):
+    def __get_depths(self, equalstep=False, singlePass=False):
         """returns a list of depths to be used in order from first to last.
-        equalstep=True: all steps down before the finish pass will be equalized."""
+        equalstep=True: all steps down before the finish pass will be equalized.
+        singlePass=True: return only lowest depth"""
 
-        if self.user_depths is not None:
-            return self.__user_depths
+        if self.user_depths:
+            return [min(self.__user_depths)] if singlePass else self.__user_depths
 
         total_depth = self.__start_depth - self.__final_depth
 
-        if total_depth < 0:
+        if Path.Geom.isStrictlyLess(total_depth, 0):
             return []
 
         depths = [self.__final_depth]
 
+        if singlePass or Path.Geom.isRoughly(total_depth, 0):
+            return depths
+
         # apply finish step if necessary
-        if self.__z_finish_step > 0:
-            if self.__z_finish_step < total_depth:
+        if Path.Geom.isStrictlyGreater(self.__z_finish_step, 0):
+            if Path.Geom.isStrictlyLess(self.__z_finish_step, total_depth):
                 depths.append(self.__z_finish_step + self.__final_depth)
             else:
                 return depths

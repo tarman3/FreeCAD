@@ -597,13 +597,13 @@ class TaskDressupLeadInOut(SimpleEditPanel):
     _ui_file = ":/panels/DressUpLeadInOutEdit.ui"
 
     def setupUi(self):
-        self.setupSpinBoxes()
+        self.setupWidgets()
         self.setupGroupBoxes()
         self.setupDynamicVisibility()
         self.setFields()
         self.pageRegisterSignalHandlers()
 
-    def setupSpinBoxes(self):
+    def setupWidgets(self):
         self.connectWidget("InvertIn", self.form.chkInvertDirectionIn)
         self.connectWidget("InvertOut", self.form.chkInvertDirectionOut)
         self.connectWidget("StyleIn", self.form.cboStyleIn)
@@ -673,6 +673,10 @@ class TaskDressupLeadInOut(SimpleEditPanel):
         signals.append(self.form.dspOffsetIn.editingFinished)
         signals.append(self.form.dspOffsetOut.editingFinished)
         signals.append(self.form.dspThreshold.editingFinished)
+        signals.append(self.form.cboStyleIn.currentIndexChanged)
+        signals.append(self.form.cboStyleOut.currentIndexChanged)
+        signals.append(self.form.chkInvertDirectionIn.checkStateChanged)
+        signals.append(self.form.chkInvertDirectionOut.checkStateChanged)
         return signals
 
     def pageGetFields(self):
@@ -685,8 +689,11 @@ class TaskDressupLeadInOut(SimpleEditPanel):
         self.offsetIn.updateProperty()
         self.offsetOut.updateProperty()
         self.threshold.updateProperty()
+        self.getFields()
 
     def pageRegisterSignalHandlers(self):
+        self.form.btnCopyIn.clicked.connect(self.copyOutIn)
+        self.form.btnCopyOut.clicked.connect(self.copyInOut)
         for signal in self.getSignalsForUpdate():
             signal.connect(self.pageGetFields)
 
@@ -763,6 +770,38 @@ class TaskDressupLeadInOut(SimpleEditPanel):
     def updateLeadOutVisibility(self):
         style = self.form.cboStyleOut.currentText()
         self.updateLeadVisibility(style, "out")
+
+    def copyInOut(self):
+        self.copy(True)
+
+    def copyOutIn(self):
+        self.copy(False)
+
+    def copy(self, inOut=True):
+        source = "In"
+        dest = "Out"
+        if not inOut:
+            source, dest = dest, source
+
+        expressions = dict(self.obj.ExpressionEngine)
+        for prop in ("Angle", "Extend", "Offset", "Radius", "Invert", "Style"):
+            propSource = prop + source
+            propDest = prop + dest
+
+            if expr := expressions.get(propSource):
+                self.obj.setExpression(propDest, expr)
+            else:
+                self.obj.clearExpression(propDest)
+                value = getattr(self.obj, propSource)
+                setattr(self.obj, propDest, value)
+
+            widgetName = propDest[0].lower() + propDest[1:]
+            if hasattr(self, widgetName):  # QuantitySpinBox
+                widget = self.__getattribute__(widgetName)
+                widget.refresh_expression_icon(bool(expr))
+                widget.updateWidget()
+
+        self.setFields()
 
 
 class ViewProviderDressup:
@@ -859,7 +898,7 @@ def Create(baseObject, name="DressupLeadInOut", mode=0):
 
     import Path.Dressup.Gui.LeadInOut as lead
     lead.Create(basePath)  # to show Task panel
-    lead.Create(basePath, 2)  # to skip Task panel
+    lead.Create(basePath, mode=2)  # to skip Task panel
     """
     if not baseObject.isDerivedFrom("Path::Feature"):
         Path.Log.error(
