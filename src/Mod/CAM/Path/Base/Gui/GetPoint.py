@@ -167,6 +167,7 @@ class TaskPanel:
                 displayPoint(p)
 
         def click(cb):
+            print("getpoint click", self.pt, self.obj)
             event = cb.getEvent()
             if (
                 event.getButton() == 1
@@ -176,6 +177,7 @@ class TaskPanel:
                 accept()
 
         def accept():
+            print("getpoint accept")
             if start:
                 self.pointAccept()
             else:
@@ -207,6 +209,7 @@ class TaskPanel:
         FreeCADGui.Snapper.forceGridOff = True
 
     def pointFinish(self, ok, cleanup=True):
+        print("getpoint pointFinish", ok, cleanup)
         """pointFinish(ok, cleanup=True) ... internal function - do not call."""
 
         if cleanup:
@@ -226,22 +229,27 @@ class TaskPanel:
             self.pointWhenDone(None, None)
 
     def pointDone(self):
+        print("getpoint pointDone")
         """pointDone() ... internal function - do not call."""
         self.pointFinish(False)
 
     def pointReject(self):
+        print("getpoint pointReject")
         """pointReject() ... internal function - do not call."""
         self.pointFinish(False)
 
     def pointAccept(self):
+        print("getpoint pointAccept")
         """pointAccept() ... internal function - do not call."""
         self.pointFinish(True)
 
     def pointAcceptAndContinue(self):
+        print("getpoint pointAcceptAndContinue")
         """pointAcceptAndContinue() ... internal function - do not call."""
         self.pointFinish(True, False)
 
     def removeGlobalCallbacks(self):
+        print("getpoint removeGlobalCallbacks")
         """removeGlobalCallbacks() ... internal function - do not call."""
         if hasattr(self, "view") and self.view:
             if self.pointCbClick:

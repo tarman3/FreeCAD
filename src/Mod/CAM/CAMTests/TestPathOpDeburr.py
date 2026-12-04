@@ -28,7 +28,7 @@ import Path.Base.Language as PathLanguage
 import Path.Main.Job as PathJob
 import Path.Op.Deburr as PathDeburr
 from Path.Tool.toolbit import ToolBit
-import CAMTests.PathTestUtils as PathTestUtils
+from CAMTests import PathTestUtils
 
 if FreeCAD.GuiUp:
     import Path.Main.Gui.Job as PathJobGui
@@ -37,7 +37,7 @@ Path.Log.setLevel(Path.Log.Level.INFO, Path.Log.thisModule())
 # Path.Log.trackModule(Path.Log.thisModule())
 
 
-class MockToolBit(object):
+class MockToolBit:
     def __init__(self, name="t1", diameter=5.0):
         self.Diameter = diameter
         self.FlatRadius = 0
@@ -132,7 +132,7 @@ class TestPathOpDeburr(PathTestUtils.PathTestBase):
     def test10(self):
         """Verify missing cutting edge angle info prints only once."""
 
-        class FakeEndmill(object):
+        class FakeEndmill:
             def __init__(self, dia):
                 self.Diameter = dia
 
@@ -153,7 +153,7 @@ class TestPathOpDeburr(PathTestUtils.PathTestBase):
     def test11(self):
         """Verify missing tip diameter info prints only once."""
 
-        class FakePointyBit(object):
+        class FakePointyBit:
             def __init__(self, dia, angle):
                 self.Diameter = dia
                 self.CuttingEdgeAngle = angle

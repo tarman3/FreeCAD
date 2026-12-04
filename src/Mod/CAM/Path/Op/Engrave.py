@@ -20,12 +20,13 @@
 ################################################################################
 
 import FreeCAD
+import Part
+from PathScripts import PathUtils
+from PySide.QtCore import QT_TRANSLATE_NOOP
+
 import Path
 import Path.Op.Base as PathOp
 from Path.Op import EngraveBase
-from PathScripts import PathUtils
-
-from PySide.QtCore import QT_TRANSLATE_NOOP
 
 __doc__ = "Class and implementation of CAM Engrave operation"
 
@@ -35,12 +36,8 @@ if False:
 else:
     Path.Log.setLevel(Path.Log.Level.INFO, Path.Log.thisModule())
 
-# lazily loaded modules
-from lazy_loader.lazy_loader import LazyLoader
 
 translate = FreeCAD.Qt.translate
-
-Part = LazyLoader("Part", globals(), "Part")
 
 
 class ObjectEngrave(EngraveBase.ObjectOp):
@@ -63,10 +60,6 @@ class ObjectEngrave(EngraveBase.ObjectOp):
                 (translate("CAM_Engrave", "Bidirectional"), "Bidirectional"),
                 (translate("CAM_Engrave", "Directional"), "Directional"),
             ],  # allows reverse direction to optimize path
-            "SortingMode": [
-                (translate("CAM_Engrave", "Automatic"), "Automatic"),
-                (translate("CAM_Engrave", "Manual"), "Manual"),
-            ],  # sorting wires
         }
 
         if dataType == "raw":
@@ -91,12 +84,14 @@ class ObjectEngrave(EngraveBase.ObjectOp):
         return (
             PathOp.FeatureTool
             | PathOp.FeatureDepths
+            | PathOp.FeatureFinishDepth
             | PathOp.FeatureHeights
             | PathOp.FeatureStepDown
             | PathOp.FeatureBaseEdges
             | PathOp.FeatureBaseFaces
             | PathOp.FeatureCoolant
             | PathOp.FeatureLinking
+            | PathOp.FeatureSorting
         )
 
     def setupAdditionalProperties(self, obj):
@@ -136,39 +131,6 @@ class ObjectEngrave(EngraveBase.ObjectOp):
             "Path",
             QT_TRANSLATE_NOOP("App::Property", "Approximate complex curves to arcs and lines"),
         )
-        obj.addProperty(
-            "App::PropertyEnumeration",
-            "SortingMode",
-            "Sorting",
-            QT_TRANSLATE_NOOP(
-                "App::Property",
-                "Order processing of the wires\n"
-                "\nManual - Using order from selection without sorting"
-                "\nAutomatic - Sorting wires by the nearest neighbour method, further improved with 2-opt",
-            ),
-        )
-
-        obj.addProperty(
-            "App::PropertyVectorDistance",
-            "StartPoint",
-            "Sorting",
-            QT_TRANSLATE_NOOP("App::Property", "The start point for sorting"),
-        )
-        obj.addProperty(
-            "App::PropertyVectorDistance",
-            "EndPoint",
-            "Sorting",
-            QT_TRANSLATE_NOOP("App::Property", "The end point for sorting"),
-        )
-        obj.addProperty(
-            "App::PropertyBool",
-            "UseEndPoint",
-            "Sorting",
-            QT_TRANSLATE_NOOP("App::Property", "Use end point for sorting"),
-        )
-        obj.setEditorMode("StartPoint", 2)  # hide
-        obj.setEditorMode("EndPoint", 2)  # hide
-        obj.setEditorMode("UseEndPoint", 2)  # hide
         self.setupAdditionalProperties(obj)
 
         for n in self.engraveOpPropertyEnumerations():
@@ -200,54 +162,12 @@ class ObjectEngrave(EngraveBase.ObjectOp):
                 "Path",
                 QT_TRANSLATE_NOOP("App::Property", "Approximate complex curves to arcs and lines"),
             )
-        if not hasattr(obj, "SortingMode"):
-            obj.addProperty(
-                "App::PropertyEnumeration",
-                "SortingMode",
-                "Sorting",
-                QT_TRANSLATE_NOOP(
-                    "App::Property",
-                    "Order processing of the wires\n"
-                    "\nManual - Using order from selection without sorting"
-                    "\nAutomatic - Sorting wires by the nearest neighbour method, further improved with 2-opt",
-                ),
-            )
-            obj.SortingMode = ("Automatic", "Manual")
-        if not hasattr(obj, "StartPoint"):
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "StartPoint",
-                "Sorting",
-                QT_TRANSLATE_NOOP("App::Property", "The start point for sorting"),
-            )
-            obj.setEditorMode("StartPoint", 2)  # hide
-        if not hasattr(obj, "EndPoint"):
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "EndPoint",
-                "Sorting",
-                QT_TRANSLATE_NOOP("App::Property", "The end point for sorting"),
-            )
-            obj.setEditorMode("EndPoint", 2)  # hide
-        if not hasattr(obj, "UseEndPoint"):
-            obj.addProperty(
-                "App::PropertyBool",
-                "UseEndPoint",
-                "Sorting",
-                QT_TRANSLATE_NOOP("App::Property", "Use end point for sorting"),
-            )
-            obj.setEditorMode("UseEndPoint", 2)  # hide
 
         self.setupAdditionalProperties(obj)
 
     def opExecute(self, obj):
         """opExecute(obj) ... process engraving operation"""
         Path.Log.track()
-
-        SortingMode = 0 if obj.SortingMode == "Automatic" else 2
-        obj.setEditorMode("StartPoint", SortingMode)
-        obj.setEditorMode("EndPoint", SortingMode)
-        obj.setEditorMode("UseEndPoint", SortingMode)
 
         jobshapes = []
 
@@ -283,14 +203,14 @@ class ObjectEngrave(EngraveBase.ObjectOp):
                     jobshapes.append(base.Shape)
 
         if jobshapes:
-            Path.Log.debug("processing {} jobshapes".format(len(jobshapes)))
+            Path.Log.debug(f"processing {len(jobshapes)} jobshapes")
             wires = []
             for shape in jobshapes:
                 if isinstance(shape, Part.Edge):
                     shapeWires = [Part.Wire(shape)]
                 else:
                     shapeWires = shape.Wires
-                Path.Log.debug("jobshape has {} edges".format(len(shape.Edges)))
+                Path.Log.debug(f"jobshape has {len(shape.Edges)} edges")
                 wires.extend(shapeWires)
 
             self.buildpathocc(
@@ -300,7 +220,7 @@ class ObjectEngrave(EngraveBase.ObjectOp):
                 forward=not obj.Reverse,
                 start_idx=obj.StartVertex,
             )
-            Path.Log.debug("processing {} jobshapes -> {} wires".format(len(jobshapes), len(wires)))
+            Path.Log.debug(f"processing {len(jobshapes)} jobshapes -> {len(wires)} wires")
 
     def opUpdateDepths(self, obj):
         """updateDepths(obj) ... engraving is always done at the top most z-value"""

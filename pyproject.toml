@@ -1,0 +1,15 @@
+[tool.ruff.lint]
+#ignore = ['I001', 'N999', 'UP032', 'BLE001']
+ignore = ['N999', 'BLE001']
+
+# I001: is the unsorted-imports
+
+# N999: invalid-module-name
+# Checks for module names that do not follow the snake_case naming convention or are otherwise invalid
+
+# UP032: f-string
+# Checks for str.format calls that can be replaced with f-strings
+
+# BLE001: blind-except
+# Checks for except clauses that catch all exceptions
+# This includes except BaseException and except Exception

@@ -1,41 +1,32 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
+# SPDX-FileCopyrightText: 2017 sliptonic <shopinthewoods@gmail.com>
+# SPDX-FileCopyrightText: 2025 Billy Huddleston <billy@ivdc.com>
+# SPDX-FileNotice: Part of the FreeCAD project.
 
-# ***************************************************************************
-# *   Copyright (c) 2017 sliptonic <shopinthewoods@gmail.com>               *
-# *   Copyright (c) 2025 Billy Huddleston <billy@ivdc.com>                  *
-# *                                                                         *
-# *   This program is free software; you can redistribute it and/or modify  *
-# *   it under the terms of the GNU Lesser General Public License (LGPL)    *
-# *   as published by the Free Software Foundation; either version 2 of     *
-# *   the License, or (at your option) any later version.                   *
-# *   for detail see the LICENCE text file.                                 *
-# *                                                                         *
-# *   This program is distributed in the hope that it will be useful,       *
-# *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
-# *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
-# *   GNU Library General Public License for more details.                  *
-# *                                                                         *
-# *   You should have received a copy of the GNU Library General Public     *
-# *   License along with this program; if not, write to the Free Software   *
-# *   Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  *
-# *   USA                                                                   *
-# *                                                                         *
-# ***************************************************************************
+################################################################################
+#                                                                              #
+#   FreeCAD is free software: you can redistribute it and/or modify            #
+#   it under the terms of the GNU Lesser General Public License as             #
+#   published by the Free Software Foundation, either version 2.1              #
+#   of the License, or (at your option) any later version.                     #
+#                                                                              #
+#   FreeCAD is distributed in the hope that it will be useful,                 #
+#   but WITHOUT ANY WARRANTY; without even the implied warranty                #
+#   of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.                    #
+#   See the GNU Lesser General Public License for more details.                #
+#                                                                              #
+#   You should have received a copy of the GNU Lesser General Public           #
+#   License along with FreeCAD. If not, see https://www.gnu.org/licenses       #
+#                                                                              #
+################################################################################
 
 from PySide.QtCore import QT_TRANSLATE_NOOP
 import FreeCAD
+import Part
 import Path
 import Path.Op.Base as PathOp
 from Path.Base import Drillable
 from PathScripts import PathUtils
-
-# lazily loaded modules
-from lazy_loader.lazy_loader import LazyLoader
-
-Draft = LazyLoader("Draft", globals(), "Draft")
-Part = LazyLoader("Part", globals(), "Part")
-DraftGeomUtils = LazyLoader("DraftGeomUtils", globals(), "DraftGeomUtils")
-
 
 __title__ = "CAM Circular Holes Base Operation"
 __author__ = "sliptonic (Brad Collette)"
@@ -66,10 +57,12 @@ class ObjectOp(PathOp.ObjectOp):
             PathOp.FeatureTool
             | PathOp.FeatureDepths
             | PathOp.FeatureHeights
+            | PathOp.FeatureBaseEdges
             | PathOp.FeatureBaseFaces
-            | self.circularHoleFeatures(obj)
             | PathOp.FeatureCoolant
             | PathOp.FeatureLinking
+            | PathOp.FeatureSorting
+            | self.circularHoleFeatures(obj)
         )
 
     def circularHoleFeatures(self, obj):
@@ -85,40 +78,6 @@ class ObjectOp(PathOp.ObjectOp):
             "Disabled",
             "Base",
             QT_TRANSLATE_NOOP("App::Property", "List of disabled features"),
-        )
-        # Handle SortingMode property with migration support
-        obj.addProperty(
-            "App::PropertyEnumeration",
-            "SortingMode",
-            "Sorting",
-            QT_TRANSLATE_NOOP("App::Property", "Manual or Automatic mode sorting of holes"),
-        )
-        obj.SortingMode = ("Automatic", "Manual")  # Set available options
-        obj.SortingMode = "Automatic"  # Set default value
-
-        obj.addProperty(
-            "App::PropertyVectorDistance",
-            "StartPoint",
-            "Sorting",
-            QT_TRANSLATE_NOOP(
-                "App::Property", "Start point for automatic sorting (x,y used, z ignored)"
-            ),
-        )
-
-        obj.addProperty(
-            "App::PropertyBool",
-            "UseEndPoint",
-            "Sorting",
-            QT_TRANSLATE_NOOP("App::Property", "Enable to use end point for automatic sorting"),
-        )
-
-        obj.addProperty(
-            "App::PropertyVectorDistance",
-            "EndPoint",
-            "Sorting",
-            QT_TRANSLATE_NOOP(
-                "App::Property", "End point for automatic sorting (x,y used, z ignored)"
-            ),
         )
 
         self.initCircularHoleOperation(obj)
@@ -139,7 +98,6 @@ class ObjectOp(PathOp.ObjectOp):
     def initCircularHoleOperation(self, obj):
         """initCircularHoleOperation(obj) ... overwrite if the subclass needs initialisation.
         Can safely be overwritten by subclasses."""
-        pass
 
     def holeDiameter(self, base, sub):
         """holeDiameter(base, sub) ... returns the diameter of the specified hole."""
@@ -206,7 +164,7 @@ class ObjectOp(PathOp.ObjectOp):
 
     def isHoleEnabled(self, obj, base, sub):
         """isHoleEnabled(obj, base, sub) ... return true if hole is enabled."""
-        name = "%s.%s" % (base.Name, sub)
+        name = f"{base.Name}.{sub}"
         return name not in obj.Disabled
 
     def opExecute(self, obj):
@@ -218,7 +176,7 @@ class ObjectOp(PathOp.ObjectOp):
         holes = []
         for base, subs in self.baseShapes(obj):
             for sub in subs:
-                Path.Log.debug("processing {} in {}".format(sub, base.Name))
+                Path.Log.debug(f"processing {sub} in {base.Name}")
                 if not self.isHoleEnabled(obj, base, sub):
                     continue
                 pos = self.holePosition(base, sub)
@@ -231,7 +189,7 @@ class ObjectOp(PathOp.ObjectOp):
                     if Path.Geom.pointsCoincide((pos.x, pos.y), (hole["x"], hole["y"])):
                         if diam > hole["d"] and not Path.Geom.isRoughly(diam, hole["d"]):
                             # use bigger hole and disable with less diameter
-                            name = "%s.%s" % (base.Name, hole["sub"])
+                            name = f"{base.Name}.{hole['sub']}"
                             disabled = obj.Disabled
                             disabled.append(name)
                             obj.Disabled = disabled
@@ -239,7 +197,7 @@ class ObjectOp(PathOp.ObjectOp):
                             hole["sub"] = sub
                         else:
                             # disable repeat with less diameter
-                            name = "%s.%s" % (base.Name, sub)
+                            name = f"{base.Name}.{sub}"
                             disabled = obj.Disabled
                             disabled.append(name)
                             obj.Disabled = disabled
@@ -256,10 +214,16 @@ class ObjectOp(PathOp.ObjectOp):
             holes.append({"x": pos.x, "y": pos.y, "d": 0})
 
         if holes:
+            if Path.Geom.isRoughly(obj.StartDepth.Value, obj.FinalDepth.Value):
+                Path.Log.error(
+                    translate("CAM", "%s: Start depth is the same as final depth") % obj.Label
+                )
+                raise PathOp.DepthsException
+
             if obj.SortingMode == "Automatic":
                 # Use the c++ implementation of the TSP sorting algorithm for better performance
                 start = self.startPoint(obj)
-                startPoint = [start.x, start.y]
+                startPoint = [start.x, start.y] if obj.UseStartPoint else None
                 end = self.toFrame(obj.EndPoint)
                 endPoint = [end.x, end.y] if obj.UseEndPoint else None
                 holes = PathUtils.sort_locations_tsp(
@@ -272,12 +236,15 @@ class ObjectOp(PathOp.ObjectOp):
         holes is a list of dictionaries with 'x', 'y' and 'r' specified for each hole.
         Note that for Vertexes, non-circular Edges and Locations r=0.
         Must be overwritten by subclasses."""
-        pass
 
-    def findAllHoles(self, obj, selection=[]):
+    def findAllHoles(self, obj, selection=None):
         """findAllHoles(obj) ...
         find all holes of all base or selected models and assign as features."""
         Path.Log.track()
+
+        if selection is None:
+            selection = []
+
         job = self.getJob(obj)
         if not job:
             return
@@ -300,49 +267,3 @@ class ObjectOp(PathOp.ObjectOp):
             )
         obj.Base = features
         obj.Disabled = []
-
-    def onDocumentRestored(self, obj):
-        super().onDocumentRestored(obj)
-        # Migration logic for SortingMode
-        if not hasattr(obj, "SortingMode"):
-            obj.addProperty(
-                "App::PropertyEnumeration",
-                "SortingMode",
-                "Sorting",
-                QT_TRANSLATE_NOOP("App::Property", "Manual or Automatic mode sorting of holes"),
-            )
-            obj.SortingMode = ("Automatic", "Manual")
-            obj.SortingMode = "Automatic"
-
-        # Migration logic for StartPoint
-        if not hasattr(obj, "StartPoint"):
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "StartPoint",
-                "Sorting",
-                QT_TRANSLATE_NOOP(
-                    "App::Property",
-                    "Start point for automatic sorting (x,y used, z ignored)",
-                ),
-            )
-
-        # Migration logic for UseEndPoint
-        if not hasattr(obj, "UseEndPoint"):
-            obj.addProperty(
-                "App::PropertyBool",
-                "UseEndPoint",
-                "Sorting",
-                QT_TRANSLATE_NOOP("App::Property", "Enable to use end point for automatic sorting"),
-            )
-
-        # Migration logic for EndPoint
-        if not hasattr(obj, "EndPoint"):
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "EndPoint",
-                "Sorting",
-                QT_TRANSLATE_NOOP(
-                    "App::Property",
-                    "End point for automatic sorting (x,y used, z ignored)",
-                ),
-            )

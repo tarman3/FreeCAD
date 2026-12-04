@@ -19,26 +19,19 @@
 #                                                                              #
 ################################################################################
 
-import FreeCAD
 import math
-import Path
-from Path.Base.Gui.Util import QuantitySpinBox
-import Path.Dressup.Utils as PathDressup
-from Path.Main.Workplane import zeroPlacement
-import Path.Post.Utils as PostUtils
+
+import FreeCAD
 from PathPythonGui.simple_edit_panel import SimpleEditPanel
 from PathScripts import PathUtils
 from PySide.QtCore import QT_TRANSLATE_NOOP
 
-if False:
-    Path.Log.setLevel(Path.Log.Level.DEBUG, Path.Log.thisModule())
-    Path.Log.trackModule(Path.Log.thisModule())
-else:
-    Path.Log.setLevel(Path.Log.Level.INFO, Path.Log.thisModule())
-
-
-if FreeCAD.GuiUp:
-    import FreeCADGui
+import Path
+import Path.Dressup.Gui.Base as PathDressupGui
+import Path.Dressup.Utils as PathDressup
+import Path.Post.Utils as PostUtils
+from Path.Base.MachineState import MachineState
+from Path.Main.Workplane import zeroPlacement
 
 __doc__ = """Axis remapping Dressup object and FreeCAD command.
 This dressup remaps one axis of motion to another.
@@ -49,7 +42,7 @@ translate = FreeCAD.Qt.translate
 
 
 class ObjectDressup:
-    def __init__(self, obj):
+    def __init__(self, obj, base):
         obj.addProperty(
             "App::PropertyLink",
             "Base",
@@ -83,11 +76,19 @@ class ObjectDressup:
                 "The centre of rotation.\nAffects only to Path repesentation in 3d view.",
             ),
         )
+        obj.addProperty(
+            "App::PropertyAngle",
+            "MinRotaryMove",
+            "Path",
+            QT_TRANSLATE_NOOP("App::Property", "Minimum rotary movement in degrees"),
+        )
 
+        obj.Base = base
         obj.AxisMap = ("X->A", "Y->A", "X->B", "Y->B", "X->C", "Y->C")
         obj.AxisMap = "Y->A"
         obj.Radius = 45
         obj.Proxy = self
+        obj.MinRotaryMove = 0.05
 
         self.defineCylinder(obj)
 
@@ -125,6 +126,17 @@ class ObjectDressup:
             obj.ViewObject.signalChangeIcon()
 
     def onDocumentRestored(self, obj):
+        if not hasattr(obj, "MinRotaryMove"):
+            obj.addProperty(
+                "App::PropertyAngle",
+                "MinRotaryMove",
+                "Path",
+                QT_TRANSLATE_NOOP(
+                    "App::Property",
+                    "Minimum rotary movement in degrees",
+                ),
+            )
+            obj.MinRotaryMove = 0.05
         if not hasattr(obj, "Reverse"):
             obj.addProperty(
                 "App::PropertyBool",
@@ -146,6 +158,7 @@ class ObjectDressup:
 
     def execute(self, obj):
 
+        print("AxisMap execute", obj.Base, obj in obj.Document.Objects)
         inAxis = obj.AxisMap[0]
         outAxis = obj.AxisMap[3]
 
@@ -155,37 +168,53 @@ class ObjectDressup:
             or not obj.Base.Path
             or not obj.Base.Path.Commands
         ):
+            print("AxisMap execute exit")
             obj.Path = Path.Path()
             return
 
         PathDressup.placeWithBase(obj)
         job = PathUtils.findParentJob(obj)
         deflection = job.GeometryTolerance.Value
+        direction = -1 if obj.Reverse else 1
+
         path = obj.Base.Path
         path = PostUtils.splitArcs(path, deflection=deflection)
 
-        newcommandlist = []
-        lastPar = {"X": 0, "Y": 0, "Z": 0, "F": 0}
+        machinestate = MachineState()
 
+        newcommandlist = []
         for cmd in path.Commands:
+
+            last_pos = machinestate.getPosition()
+            machinestate.addCommand(cmd)
+            current_pos = machinestate.getPosition()
+            length = (current_pos - last_pos).Length
+
             newparams = dict(cmd.Parameters)
             remapvar = newparams.pop(inAxis, None)
+
             if remapvar is not None:
-                if obj.Reverse:
-                    remapvar = -remapvar
-                newparams[outAxis] = math.degrees(remapvar / obj.Radius.Value)
-                locdiff = dict(set(newparams.items()) - set(lastPar.items()))
-                if len(locdiff) == 1 and outAxis in locdiff:
-                    # calculate rotational feed rate
-                    feed = cmd.Parameters.get("F", lastPar["F"])
-                    newparams.update({"F": math.degrees(feed / obj.Radius.Value)})
+                # Convert the absolute input position to rotary degrees
+                target_rotary = math.degrees(direction * remapvar / obj.Radius.Value)
+                rotary_delta = abs(target_rotary - machinestate[outAxis])
+
+                if rotary_delta >= obj.MinRotaryMove.Value:
+                    # Only emit rotary movements above the minimum threshold
+                    newparams[outAxis] = target_rotary
+                    setattr(machinestate, outAxis, target_rotary)
+
+                    if cmd.Name == "G1" and length > Path.Geom.Tolerance and machinestate["F"]:
+                        # Calculate angular feedrate in degrees/second
+                        move_time = length / machinestate["F"]
+                        newparams["F"] = rotary_delta / move_time
+
+                # Create transformed command
                 newcommand = Path.Command(cmd.Name, newparams)
                 newcommand.Annotations = cmd.Annotations
                 newcommandlist.append(newcommand)
-                lastPar.update(newparams)
+
             else:
                 newcommandlist.append(cmd)
-                lastPar.update(cmd.Parameters)
 
         path = Path.Path(newcommandlist)
         path.Center = obj.Centre
@@ -197,127 +226,38 @@ class TaskPanel(SimpleEditPanel):
     _ui_file = ":/panels/AxisMapEdit.ui"
 
     def setupUi(self):
-        self.setupSpinBoxes()
-        self.setFields()
-        self.pageRegisterSignalHandlers()
+        self.setupWidgets()
+        self.setFields(blockSignals=True)
 
-    def setupSpinBoxes(self):
-        self.connectWidget("Reverse", self.form.reverse)
-        self.connectWidget("AxisMap", self.form.axisMap)
-        self.radius = QuantitySpinBox(self.form.radius, self.obj, "Radius", setToolTip=True)
-        self.radius.updateWidget()
-
-    def getSignalsForUpdate(self):
-        signals = []
-        signals.append(self.form.radius.editingFinished)
-        return signals
-
-    def pageGetFields(self):
-        self.radius.updateProperty()
-
-    def pageRegisterSignalHandlers(self):
-        for signal in self.getSignalsForUpdate():
-            signal.connect(self.pageGetFields)
+    def setupWidgets(self):
+        self.connectWidget("AxisMap", self.form.axisMap, signal="currentIndexChanged")
+        self.connectWidget("Radius", self.form.radius, signal="editingFinished")
+        self.connectWidget("Reverse", self.form.reverse, signal="checkStateChanged")
 
 
-class ViewProviderDressup:
-    def __init__(self, vobj):
-        self.obj = vobj.Object
-        vobj.Proxy = self
-
-    def attach(self, vobj):
-        self.obj = vobj.Object
-        self.panel = None
-
-        if self.obj and self.obj.Base:
-            for i in self.obj.Base.InList:
-                if hasattr(i, "Group") and self.obj.Base.Name in [o.Name for o in i.Group]:
-                    i.Group = [o for o in i.Group if o.Name != self.obj.Base.Name]
-            if self.obj.Base.ViewObject:
-                self.obj.Base.ViewObject.Visibility = False
-
-    def unsetEdit(self, vobj, mode=0):
-        if mode == 0 and self.panel:
-            self.panel.abort()
-
+class ViewProviderDressup(PathDressupGui.ViewProvider):
     def setEdit(self, vobj, mode=0):
-        if mode == 1:
-            FreeCADGui.runCommand("Std_TransformManip")
-        elif mode == 0:
-            FreeCADGui.Control.closeDialog()
-            panel = TaskPanel(vobj.Object, self)
-            FreeCADGui.Control.showDialog(panel)
-        return True
-
-    def claimChildren(self):
-        return [self.obj.Base]
-
-    def dumps(self):
-        return
-
-    def loads(self, state):
-        return
-
-    def onDelete(self, vobj=None, args=None):
-        """this makes sure that the base operation is added back to the project and visible"""
-        Path.Log.debug("Deleting Dressup")
-        if base := getattr(vobj.Object, "Base", None):
-            base.Visibility = True
-            if job := PathUtils.findParentJob(self.obj):
-                before = None if "group_recursive_deletion" in args else vobj.Object
-                job.Proxy.addOperation(base, before=before)
-            vobj.Object.Base = None
-        return True
-
-    def clearTaskPanel(self):
-        self.panel = None
-
-    def getIcon(self):
-        if getattr(PathDressup.baseOp(self.obj), "Active", True):
-            return ":/icons/CAM_Dressup.svg"
-        else:
-            return ":/icons/CAM_OpActive.svg"
+        if mode == 0:
+            self.panel = TaskPanel(vobj.Object, self)
+        return super().setEdit(vobj, mode)
 
 
-class CommandPathDressup:
-    def GetResources(self):
-        return {
-            "Pixmap": "CAM_Dressup",
-            "MenuText": QT_TRANSLATE_NOOP("CAM_DressupAxisMap", "Axis Map"),
-            "Accel": "",
-            "ToolTip": QT_TRANSLATE_NOOP("CAM_DressupAxisMap", "Remaps one axis to another"),
-        }
-
-    def IsActive(self):
-        return bool(PathDressup.selection())
-
-    def Activated(self):
-        # check that the selection contains exactly what we want
-        op = PathDressup.selection(verbose=True)
-        if not op:
-            return
-
-        # everything ok!
-        FreeCAD.ActiveDocument.openTransaction("Create Dress-up")
-        FreeCADGui.addModule("Path.Dressup.Gui.AxisMap")
-        FreeCADGui.addModule("PathScripts.PathUtils")
-        FreeCADGui.doCommand(
-            'obj = FreeCAD.ActiveDocument.addObject("Path::FeaturePython", "AxisMapDressup")'
-        )
-        FreeCADGui.doCommand(f"base = FreeCAD.ActiveDocument.getObject('{op.Name}')")
-        FreeCADGui.doCommand("job = PathScripts.PathUtils.findParentJob(base)")
-        FreeCADGui.doCommand("job.Proxy.addOperation(obj, base)")
-        FreeCADGui.doCommand("Path.Dressup.Gui.AxisMap.ObjectDressup(obj)")
-        FreeCADGui.doCommand("obj.Base = base")
-        FreeCADGui.doCommand("Path.Dressup.Gui.AxisMap.ViewProviderDressup(obj.ViewObject)")
-        FreeCADGui.doCommand("base.Visibility = False")
-        FreeCADGui.doCommand("obj.ViewObject.Document.setEdit(obj.ViewObject, 0)")
-        # FreeCAD.ActiveDocument.commitTransaction()  # Final `commitTransaction()` called via TaskPanel.accept()
-        FreeCAD.ActiveDocument.recompute()
+def Create(base, name="DressupAxisMap", obj=None):
+    """Create(base, [name="DressupAxisMap", obj=None])
+    Creates and returns a dressup for base operation."""
+    print("AxisMap Create")
+    proxy = ObjectDressup
+    viewProvider = ViewProviderDressup if FreeCAD.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if FreeCAD.GuiUp:
     # register the FreeCAD command
-    FreeCADGui.addCommand("CAM_DressupAxisMap", CommandPathDressup())
-
-FreeCAD.Console.PrintLog("Loading PathDressup… done\n")
+    Command = PathDressupGui.SetupDressup(
+        name="DressupAxisMap",
+        objFactory=Create,
+        setEditMode=0,
+        pixmap="CAM_Dressup",
+        menuText=QT_TRANSLATE_NOOP("CAM_DressupAxisMap", "AxisMap"),
+        toolTip=QT_TRANSLATE_NOOP("CAM_DressupAxisMap", "Remaps one axis to another"),
+    )
