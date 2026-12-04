@@ -70,14 +70,11 @@ class ObjectPocket(PathAreaOp.ObjectOp):
             "ClearingPattern": [
                 (translate("CAM_Pocket", "ZigZag"), "ZigZag"),
                 (translate("CAM_Pocket", "Offset"), "Offset"),
+                (translate("CAM_Pocket", "Helix"), "Helix"),
                 (translate("CAM_Pocket", "Line"), "Line"),
                 (translate("CAM_Pocket", "Grid"), "Grid"),
                 (translate("CAM_Pocket", "No clearing"), "No clearing"),
             ],  # Fill Pattern
-            "SortingMode": [
-                (translate("CAM_Pocket", "Automatic"), "Automatic"),
-                (translate("CAM_Pocket", "Manual"), "Manual"),
-            ],
             "HandleMultipleFeatures": [
                 (translate("PathProfile", "Collectively"), "Collectively"),
                 (translate("PathProfile", "Individually"), "Individually"),
@@ -123,6 +120,7 @@ class ObjectPocket(PathAreaOp.ObjectOp):
             finishingPassMode = 0 if obj.FinishingPasses else 2
             obj.setEditorMode("FinishingOffset", finishingPassMode)
             obj.setEditorMode("FinishingOneStepDown", finishingPassMode)
+            obj.setEditorMode("FinishingRampHelix", finishingPassMode)
 
             if prop == "ClearingPattern":
                 startAtMode = 0 if obj.ClearingPattern in ("Offset", "Helix") else 2
@@ -205,17 +203,6 @@ class ObjectPocket(PathAreaOp.ObjectOp):
             ),
         )
         obj.addProperty(
-            "App::PropertyEnumeration",
-            "SortingMode",
-            "Path",
-            QT_TRANSLATE_NOOP(
-                "App::Property",
-                "Order processing of the shapes"
-                "\nAutomatic: uses nearest neighbour algorithm to sort shapes"
-                "\nManual: uses order of shapes selection",
-            ),
-        )
-        obj.addProperty(
             "App::PropertyBool",
             "ForceMaxStepOver",
             "Pocket",
@@ -259,6 +246,15 @@ class ObjectPocket(PathAreaOp.ObjectOp):
             QT_TRANSLATE_NOOP(
                 "App::Property",
                 "Choose how to process multiple Base Geometry features.",
+            ),
+        )
+        obj.addProperty(
+            "App::PropertyBool",
+            "FinishingRampHelix",
+            "Pocket",
+            QT_TRANSLATE_NOOP(
+                "App::Property",
+                "Create helix ramp for finishing pass",
             ),
         )
 
@@ -359,19 +355,6 @@ class ObjectPocket(PathAreaOp.ObjectOp):
                     "Set distance which will attempts to avoid unnecessary retractions.",
                 ),
             )
-        if not hasattr(obj, "SortingMode"):
-            obj.addProperty(
-                "App::PropertyEnumeration",
-                "SortingMode",
-                "Path",
-                QT_TRANSLATE_NOOP(
-                    "App::Property",
-                    "Order processing of the shapes"
-                    "\nAutomatic: uses nearest neighbour algorithm to sort shapes"
-                    "\nManual: uses order of shapes selection",
-                ),
-            )
-            obj.SortingMode = ("Automatic", "Manual")
         if hasattr(obj, "ZigZagAngle"):
             obj.renameProperty("ZigZagAngle", "Angle")
         if hasattr(obj, "OffsetPattern"):
@@ -435,6 +418,16 @@ class ObjectPocket(PathAreaOp.ObjectOp):
             )
             obj.HandleMultipleFeatures = ("Collectively", "Individually")
             obj.HandleMultipleFeatures = "Individually"
+        if not hasattr(obj, "FinishingRampHelix"):
+            obj.addProperty(
+                "App::PropertyBool",
+                "FinishingRampHelix",
+                "Pocket",
+                QT_TRANSLATE_NOOP(
+                    "App::Property",
+                    "Create helix ramp for finishing pass",
+                ),
+            )
         if hasattr(obj, "MinTravel"):
             obj.removeProperty("MinTravel")
 
@@ -467,6 +460,7 @@ def SetupProperties():
     setup.append("FinishingPasses")
     setup.append("FinishingOffset")
     setup.append("FinishingOneStepDown")
+    setup.append("FinishingRampHelix")
     setup.append("HandleMultipleFeatures")
     setup.append("StartAt")
     setup.append("StepDown")
