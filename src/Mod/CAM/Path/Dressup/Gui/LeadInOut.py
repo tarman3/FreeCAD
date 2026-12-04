@@ -24,15 +24,15 @@ import Constants
 import FreeCAD as App
 import FreeCADGui
 import Part
-import Path
-from Path.Base.Generator import leadinout
-from Path.Base.Generator import linking
-from Path.Base.Gui.Util import QuantitySpinBox
-from Path.Base.Util import toolControllerForOp
-from Path.Dressup import Utils as PathDressup
 from PathPythonGui.simple_edit_panel import SimpleEditPanel
 from PathScripts import PathUtils
+
+import Path
+import Path.Dressup.Gui.Base as PathDressupGui
+from Path.Base.Generator import leadinout, linking
 from Path.Base.MachineState import MachineState
+from Path.Base.Util import toolControllerForOp
+from Path.Dressup import Utils as PathDressup
 
 __doc__ = """LeadInOut Dressup USE ROLL-ON ROLL-OFF to profile"""
 
@@ -62,6 +62,12 @@ lead_styles = (
     QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "LineZFollow"),
     QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "No Retract"),
     QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "Vertical"),
+)
+
+lead_modes = (
+    QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "Use In values"),
+    QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "Use Out values"),
+    QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "Independent"),
 )
 
 
@@ -179,6 +185,13 @@ class ObjectDressup:
                 "Extends Lead-out distance\nOnly for styles: Arc, Line, Perpendicular and Tangent",
             ),
         )
+        obj.addProperty(
+            "App::PropertyEnumeration",
+            "Mode",
+            "Path",
+            QT_TRANSLATE_NOOP("App::Property", "Duplicate or use own parameters for leads"),
+        )
+        obj.Mode = lead_modes
         self.obj = obj
         obj.Proxy = self
         obj.Base = base
@@ -190,6 +203,9 @@ class ObjectDressup:
         return None
 
     def onChanged(self, obj, prop):
+        if not obj.Document.Restoring:
+            self.setEditorModes(obj)
+
         if prop == "Path" and obj.ViewObject:
             obj.ViewObject.signalChangeIcon()
 
@@ -197,12 +213,12 @@ class ObjectDressup:
         obj.LeadIn = True
         obj.LeadOut = True
         obj.AngleIn = 45
-        obj.AngleOut = 45
         obj.InvertIn = False
         obj.InvertOut = False
         obj.RapidPlunge = False
         obj.StyleIn = "Arc"
         obj.StyleOut = "Arc"
+        obj.Mode = "Use In values"
 
         baseOp = PathDressup.baseOp(obj.Base)
         if baseOp and getattr(baseOp, "ToolController", None):
@@ -211,7 +227,9 @@ class ObjectDressup:
             obj.setExpression("RadiusOut", expr)
         else:
             obj.RadiusIn = 10
-            obj.RadiusOut = 10
+
+        for prop in ("Angle", "Extend", "Offset", "Radius"):
+            obj.setExpression(prop + "Out", prop + "In")
 
     def onDocumentRestored(self, obj):
         """onDocumentRestored(obj) ... Called automatically when document is restored."""
@@ -387,11 +405,17 @@ class ObjectDressup:
                     "\nOnly for styles: Arc, Line, Perpendicular and Tangent",
                 ),
             )
+        if not hasattr(obj, "Mode"):
+            obj.addProperty(
+                "App::PropertyEnumeration",
+                "Mode",
+                "Path",
+                QT_TRANSLATE_NOOP("App::Property", "Duplicate or use own parameters for leads"),
+            )
+            obj.Mode = lead_modes
+            obj.Mode = "Independent"
 
-        # Ensure correct initial visibility of fields after defaults are set
-        for k, v in hideModes.items():
-            obj.setEditorMode(k + "In", 2 if obj.StyleIn in v else 0)
-            obj.setEditorMode(k + "Out", 2 if obj.StyleOut in v else 0)
+        self.setEditorModes(obj)
 
     def getPathParams(self, obj):
         self.horizFeed = 0
@@ -497,6 +521,19 @@ class ObjectDressup:
 
         return self.clearanceHeight is not None and self.safeHeight is not None
 
+    def setEditorModes(self, obj):
+        # Use shared hideModes
+        for k, v in hideModes.items():
+            obj.setEditorMode(k + "In", 2 if obj.StyleIn in v else 0)
+            obj.setEditorMode(k + "Out", 2 if obj.StyleOut in v else 0)
+
+        modeIn = 2 if obj.Mode == "Use Out values" else 0
+        modeOut = 2 if obj.Mode == "Use In values" else 0
+        mode = {"In": modeIn, "Out": modeOut}
+        for prop in ("Angle", "Extend", "Invert", "Lead", "Offset", "Radius", "Style"):
+            for suffix in ("In", "Out"):
+                obj.setEditorMode(prop + suffix, mode[suffix])
+
     def execute(self, obj):
         if not obj.Base or not obj.Base.isDerivedFrom("Path::Feature") or not obj.Base.Path:
             obj.Path = Path.Path()
@@ -540,11 +577,6 @@ class ObjectDressup:
         elif obj.StyleOut == "LineZFollow" and obj.AngleOut > 89:
             obj.AngleOut = 89
 
-        # Use shared hideModes
-        for k, v in hideModes.items():
-            obj.setEditorMode(k + "In", 2 if obj.StyleIn in v else 0)
-            obj.setEditorMode(k + "Out", 2 if obj.StyleOut in v else 0)
-
         job = PathUtils.findParentJob(obj)
 
         if not self.getPathParams(obj):
@@ -560,20 +592,6 @@ class ObjectDressup:
             "path": obj.Base.Path,
             "side": self.side,
             "direction": self.direction,
-            "leadIn": obj.LeadIn,
-            "leadOut": obj.LeadOut,
-            "styleIn": obj.StyleIn,
-            "styleOut": obj.StyleOut,
-            "angleIn": obj.AngleIn.Value,
-            "angleOut": obj.AngleOut.Value,
-            "radiusIn": obj.RadiusIn.Value,
-            "radiusOut": obj.RadiusOut.Value,
-            "offsetIn": obj.OffsetIn.Value,
-            "offsetOut": obj.OffsetOut.Value,
-            "extendIn": obj.ExtendIn.Value,
-            "extendOut": obj.ExtendOut.Value,
-            "invertIn": obj.InvertIn,
-            "invertOut": obj.InvertOut,
             "invertAlt": getattr(obj, "InvertAlt", False),
             "rapidPlunge": obj.RapidPlunge,
             "retractThreshold": obj.RetractThreshold.Value,
@@ -589,6 +607,15 @@ class ObjectDressup:
             "linkingArgs": linking.get_linking_args(PathDressup.baseOp(obj.Base), job),
         }
 
+        sourceIn = "In" if obj.Mode != "Use Out values" else "Out"
+        sourceOut = "Out" if obj.Mode != "Use In values" else "In"
+        mode = {"In": sourceIn, "Out": sourceOut}
+
+        for prop in ("angle", "extend", "invert", "lead", "offset", "radius", "style"):
+            for suffix in ("In", "Out"):
+                value = getattr(obj, prop[0].upper() + prop[1:] + mode[suffix])
+                args[prop + suffix] = value.Value if hasattr(value, "Value") else value
+
         obj.Path = leadinout.LeadInOut(**args).generate()
 
 
@@ -597,231 +624,100 @@ class TaskDressupLeadInOut(SimpleEditPanel):
     _ui_file = ":/panels/DressUpLeadInOutEdit.ui"
 
     def setupUi(self):
-        self.setupSpinBoxes()
-        self.setupGroupBoxes()
-        self.setupDynamicVisibility()
-        self.setFields()
+        self.setupWidgets()
+        self.setFields(blockSignals=True)
+        self.setGroupsEnabled()
+        self.updateVisibility()
         self.pageRegisterSignalHandlers()
 
-    def setupSpinBoxes(self):
-        self.connectWidget("InvertIn", self.form.chkInvertDirectionIn)
-        self.connectWidget("InvertOut", self.form.chkInvertDirectionOut)
-        self.connectWidget("StyleIn", self.form.cboStyleIn)
-        self.connectWidget("StyleOut", self.form.cboStyleOut)
-        self.connectWidget("RapidPlunge", self.form.chkRapidPlunge)
+    def setupWidgets(self):
+        self.connectWidget("Mode", self.form.cboMode, signal="currentIndexChanged")
+        self.connectWidget("StyleIn", self.form.cboStyleIn, signal="currentIndexChanged")
+        self.connectWidget("StyleOut", self.form.cboStyleOut, signal="currentIndexChanged")
 
-        self.radiusIn = QuantitySpinBox(
-            self.form.dspRadiusIn, self.obj, "RadiusIn", setToolTip=True
-        )
-        self.radiusOut = QuantitySpinBox(
-            self.form.dspRadiusOut, self.obj, "RadiusOut", setToolTip=True
-        )
-        self.angleIn = QuantitySpinBox(self.form.dspAngleIn, self.obj, "AngleIn", setToolTip=True)
-        self.angleOut = QuantitySpinBox(
-            self.form.dspAngleOut, self.obj, "AngleOut", setToolTip=True
-        )
-        self.extendIn = QuantitySpinBox(
-            self.form.dspExtendIn, self.obj, "ExtendIn", setToolTip=True
-        )
-        self.extendOut = QuantitySpinBox(
-            self.form.dspExtendOut, self.obj, "ExtendOut", setToolTip=True
-        )
-        self.offsetIn = QuantitySpinBox(
-            self.form.dspOffsetIn, self.obj, "OffsetIn", setToolTip=True
-        )
-        self.offsetOut = QuantitySpinBox(
-            self.form.dspOffsetOut, self.obj, "OffsetOut", setToolTip=True
-        )
-        self.threshold = QuantitySpinBox(
-            self.form.dspThreshold, self.obj, "RetractThreshold", setToolTip=True
-        )
+        self.connectWidget("AngleIn", self.form.dspAngleIn, signal="editingFinished")
+        self.connectWidget("AngleOut", self.form.dspAngleOut, signal="editingFinished")
+        self.connectWidget("ExtendIn", self.form.dspExtendIn, signal="editingFinished")
+        self.connectWidget("ExtendOut", self.form.dspExtendOut, signal="editingFinished")
+        self.connectWidget("OffsetIn", self.form.dspOffsetIn, signal="editingFinished")
+        self.connectWidget("OffsetOut", self.form.dspOffsetOut, signal="editingFinished")
+        self.connectWidget("RadiusIn", self.form.dspRadiusIn, signal="editingFinished")
+        self.connectWidget("RadiusOut", self.form.dspRadiusOut, signal="editingFinished")
+        self.connectWidget("RetractThreshold", self.form.dspThreshold, signal="editingFinished")
 
-        self.radiusIn.updateWidget()
-        self.radiusOut.updateWidget()
-        self.angleIn.updateWidget()
-        self.angleOut.updateWidget()
-        self.extendIn.updateWidget()
-        self.extendOut.updateWidget()
-        self.offsetIn.updateWidget()
-        self.offsetOut.updateWidget()
-        self.threshold.updateWidget()
-
-    def setupGroupBoxes(self):
-        self.form.groupBoxIn.setChecked(self.obj.LeadIn)
-        self.form.groupBoxOut.setChecked(self.obj.LeadOut)
-        self.form.groupBoxIn.clicked.connect(self.handleGroupBoxCheck)
-        self.form.groupBoxOut.clicked.connect(self.handleGroupBoxCheck)
-
-    def handleGroupBoxCheck(self):
-        self.obj.LeadIn = self.form.groupBoxIn.isChecked()
-        self.obj.LeadOut = self.form.groupBoxOut.isChecked()
-
-    def setupDynamicVisibility(self):
-        self.form.cboStyleIn.currentIndexChanged.connect(self.updateLeadInVisibility)
-        self.form.cboStyleOut.currentIndexChanged.connect(self.updateLeadOutVisibility)
-        self.updateLeadInVisibility()
-        self.updateLeadOutVisibility()
-
-    def getSignalsForUpdate(self):
-        signals = []
-        signals.append(self.form.dspRadiusIn.editingFinished)
-        signals.append(self.form.dspRadiusOut.editingFinished)
-        signals.append(self.form.dspAngleIn.editingFinished)
-        signals.append(self.form.dspAngleOut.editingFinished)
-        signals.append(self.form.dspExtendIn.editingFinished)
-        signals.append(self.form.dspExtendOut.editingFinished)
-        signals.append(self.form.dspOffsetIn.editingFinished)
-        signals.append(self.form.dspOffsetOut.editingFinished)
-        signals.append(self.form.dspThreshold.editingFinished)
-        return signals
-
-    def pageGetFields(self):
-        self.radiusIn.updateProperty()
-        self.radiusOut.updateProperty()
-        self.angleIn.updateProperty()
-        self.angleOut.updateProperty()
-        self.extendIn.updateProperty()
-        self.extendOut.updateProperty()
-        self.offsetIn.updateProperty()
-        self.offsetOut.updateProperty()
-        self.threshold.updateProperty()
+        self.connectWidget("LeadIn", self.form.groupBoxIn, signal="toggled")
+        self.connectWidget("LeadOut", self.form.groupBoxOut, signal="toggled")
+        self.connectWidget("InvertIn", self.form.chkInvertDirectionIn, signal="checkStateChanged")
+        self.connectWidget("InvertOut", self.form.chkInvertDirectionOut, signal="checkStateChanged")
+        self.connectWidget("RapidPlunge", self.form.chkRapidPlunge, signal="checkStateChanged")
 
     def pageRegisterSignalHandlers(self):
-        for signal in self.getSignalsForUpdate():
-            signal.connect(self.pageGetFields)
+        self.form.cboMode.currentIndexChanged.connect(self.setGroupsEnabled)
+        self.form.btnCopyIn.clicked.connect(self.copyOutIn)
+        self.form.btnCopyOut.clicked.connect(self.copyInOut)
+        self.form.cboStyleIn.currentIndexChanged.connect(self.updateVisibility)
+        self.form.cboStyleOut.currentIndexChanged.connect(self.updateVisibility)
 
-    def updateLeadVisibility(self, style, inout):
-        if inout == "in":
-            angleField = self.form.dspAngleIn
-            angleLabel = self.form.labelAngleIn
-            extendField = self.form.dspExtendIn
-            extendLabel = self.form.labelExtendIn
-            invertWidget = self.form.chkInvertDirectionIn
-            offsetField = self.form.dspOffsetIn
-            offsetLabel = self.form.labelOffsetIn
-            radiusField = self.form.dspRadiusIn
-            radiusLabel = self.form.labelRadiusIn
-        else:
-            angleField = self.form.dspAngleOut
-            angleLabel = self.form.labelAngleOut
-            extendField = self.form.dspExtendOut
-            extendLabel = self.form.labelExtendOut
-            invertWidget = self.form.chkInvertDirectionOut
-            offsetField = self.form.dspOffsetOut
-            offsetLabel = self.form.labelOffsetOut
-            radiusField = self.form.dspRadiusOut
-            radiusLabel = self.form.labelRadiusOut
+    def setGroupsEnabled(self):
+        mode = self.obj.getEnumerationsOfProperty("Mode").index(self.obj.Mode)
+        self.form.groupBoxIn.setEnabled(mode != 1)
+        self.form.groupBoxOut.setEnabled(mode != 0)
 
-        # Angle
-        if style in hideModes["Angle"]:
-            angleField.hide()
-            angleLabel.hide()
-        else:
-            angleField.show()
-            angleLabel.show()
+    def updateVisibility(self):
+        for suffix in ("In", "Out"):
+            style = getattr(self.obj, "Style" + suffix)
+            for prop in ("Angle", "Extend", "Invert", "Offset", "Radius"):
+                label = "label" + prop + suffix
+                if style in hideModes[prop]:
+                    if hasattr(self.form, label):
+                        getattr(self.form, label).hide()
+                    self.getWidgetByProp(prop + suffix).hide()
+                else:
+                    if hasattr(self.form, label):
+                        getattr(self.form, label).show()
+                    self.getWidgetByProp(prop + suffix).show()
 
-        # Extend
-        if style in hideModes["Extend"]:
-            extendField.hide()
-            extendLabel.hide()
-        else:
-            extendField.show()
-            extendLabel.show()
+            # Dynamic label for Radius/Length
+            if style in ("Arc", "Arc3d", "ArcZ", "ArcZFollow", "Helix"):
+                getattr(self.form, "labelRadius" + suffix).setText("Radius")
+            else:
+                getattr(self.form, "labelRadius" + suffix).setText("Length")
 
-        # Invert Direction
-        if style in hideModes["Invert"]:
-            invertWidget.hide()
-        else:
-            invertWidget.show()
+    def copyInOut(self):
+        self.copy(True)
 
-        # Offset
-        if style in hideModes["Offset"]:
-            offsetField.hide()
-            offsetLabel.hide()
-        else:
-            offsetField.show()
-            offsetLabel.show()
+    def copyOutIn(self):
+        self.copy(False)
 
-        # Radius
-        if style in hideModes["Radius"]:
-            radiusField.hide()
-            radiusLabel.hide()
-        else:
-            radiusField.show()
-            radiusLabel.show()
+    def copy(self, inOut=True):
+        source = "In"
+        dest = "Out"
+        if not inOut:
+            source, dest = dest, source
 
-        # Dynamic label for Radius/Length
-        if style in ("Arc", "Arc3d", "ArcZ", "ArcZFollow", "Helix"):
-            radiusLabel.setText("Radius")
-        else:
-            radiusLabel.setText("Length")
+        expressions = dict(self.obj.ExpressionEngine)
+        for prop in ("Angle", "Extend", "Offset", "Radius", "Invert", "Style"):
+            propSource = prop + source
+            propDest = prop + dest
+            expr = expressions.get(propSource)
+            if expr and propDest not in expr:
+                self.obj.setExpression(propDest, expr)
+            else:
+                self.obj.clearExpression(propDest)
+                value = getattr(self.obj, propSource)
+                setattr(self.obj, propDest, value)
 
-    def updateLeadInVisibility(self):
-        style = self.form.cboStyleIn.currentText()
-        self.updateLeadVisibility(style, "in")
+            if propDest in self._fc_qsb:
+                self._fc_qsb[propDest].refresh_expression_icon(bool(expr))
 
-    def updateLeadOutVisibility(self):
-        style = self.form.cboStyleOut.currentText()
-        self.updateLeadVisibility(style, "out")
+        self.setFields()
 
 
-class ViewProviderDressup:
-    def __init__(self, vobj):
-        self.obj = vobj.Object
-        vobj.Proxy = self
-
-    def attach(self, vobj):
-        self.obj = vobj.Object
-        self.panel = None
-
-        if self.obj and self.obj.Base:
-            for i in self.obj.Base.InList:
-                if hasattr(i, "Group") and self.obj.Base.Name in [o.Name for o in i.Group]:
-                    i.Group = [o for o in i.Group if o.Name != self.obj.Base.Name]
-            if self.obj.Base.ViewObject:
-                self.obj.Base.ViewObject.Visibility = False
-
-    def claimChildren(self):
-        return [self.obj.Base]
-
+class ViewProviderDressup(PathDressupGui.ViewProvider):
     def setEdit(self, vobj, mode=0):
-        if mode == 1:
-            FreeCADGui.runCommand("Std_TransformManip")
-        elif mode == 0:
-            FreeCADGui.Control.closeDialog()
-            panel = TaskDressupLeadInOut(vobj.Object, self)
-            FreeCADGui.Control.showDialog(panel)
-        return True
-
-    def unsetEdit(self, vobj, mode=0):
-        if mode == 0 and self.panel:
-            self.panel.abort()
-
-    def onDelete(self, vobj=None, args=None):
-        """this makes sure that the base operation is added back to the project and visible"""
-        Path.Log.debug("Deleting Dressup")
-        if base := getattr(vobj.Object, "Base", None):
-            base.Visibility = True
-            if job := PathUtils.findParentJob(self.obj):
-                before = None if "group_recursive_deletion" in args else vobj.Object
-                job.Proxy.addOperation(base, before=before)
-            vobj.Object.Base = None
-        return True
-
-    def dumps(self):
-        return None
-
-    def loads(self, state):
-        return None
-
-    def clearTaskPanel(self):
-        self.panel = None
-
-    def getIcon(self):
-        if getattr(PathDressup.baseOp(self.obj), "Active", True):
-            return ":/icons/CAM_Dressup.svg"
-        else:
-            return ":/icons/CAM_OpActive.svg"
+        if mode == 0:
+            self.panel = TaskDressupLeadInOut(vobj.Object, self)
+        return super().setEdit(vobj, mode)
 
 
 class CommandPathDressup:
@@ -859,7 +755,7 @@ def Create(baseObject, name="DressupLeadInOut", mode=0):
 
     import Path.Dressup.Gui.LeadInOut as lead
     lead.Create(basePath)  # to show Task panel
-    lead.Create(basePath, 2)  # to skip Task panel
+    lead.Create(basePath, mode=2)  # to skip Task panel
     """
     if not baseObject.isDerivedFrom("Path::Feature"):
         Path.Log.error(

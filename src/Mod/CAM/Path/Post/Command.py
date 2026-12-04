@@ -390,11 +390,11 @@ class CommandPathPostSelected(CommandPathPost):
         opCandidates = []
         for sel in selection:
             if hasattr(sel, "Group"):
-                opCandidates.extend(PathUtils.getOperations(sel))
+                opCandidates.extend(PathUtils.getOperations(sel, unpackArrays=True))
             else:
                 opCandidates.append(sel)
 
-        allOpFromJob = PathUtils.getOperations(job)
+        allOpFromJob = PathUtils.getOperations(job, unpackArrays=True)
         opCandidates = {o for o in opCandidates if o in allOpFromJob}
         opCandidates = sorted(opCandidates, key=lambda o: allOpFromJob.index(o))
 
