@@ -42,7 +42,7 @@ class GCodeEditorDialog(QtGui.QDialog):
     toolVisibility: default state of Tool visibility checkebox (show tool shape)
     """
 
-    def __init__(self, PathObj, parent=None, readOnly=True, raw=None, toolVisibility=None):
+    def __init__(self, PathObj, parent=None, readOnly=False, raw=None, toolVisibility=None):
         self.pathObj = PathObj
         # The placed path, in job coordinates: what the tool position in the
         # 3D view and the formatted listing use. The stored path is kept

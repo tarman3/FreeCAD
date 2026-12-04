@@ -148,7 +148,6 @@ class TestGenerateInPlaneFrame(PathTestUtils.PathTestBase):
     def _facing(self, name, plane, start, final, clearance, safe):
         op = PathMillFacing.Create(name)
         op.Workplane = plane
-        self.doc.recompute()
         for prop, val in (
             ("StartDepth", start),
             ("FinalDepth", final),

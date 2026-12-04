@@ -59,8 +59,7 @@ def debugEdge(label, e):
     p1 = e.valueAt(e.LastParameter)
     if isinstance(e.Curve, Part.Line):
         print(
-            "%s Part.makeLine((%.2f, %.2f, %.2f), (%.2f, %.2f, %.2f))"
-            % (label, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z)
+            f"{label} Part.makeLine(({p0.x:.2f}, {p0.y:.2f}, {p0.z:.2f}), ({p1.x:.2f}, {p1.y:.2f}, {p1.z:.2f}))"
         )
     elif isinstance(e.Curve, Part.Circle):
         r = e.Curve.Radius
@@ -73,13 +72,11 @@ def debugEdge(label, e):
             first = math.degrees(xu + e.FirstParameter)
         last = first + math.degrees(e.LastParameter - e.FirstParameter)
         print(
-            "%s Part.makeCircle(%.2f, App.Vector(%.2f, %.2f, %.2f), App.Vector(%.2f, %.2f, %.2f), %.2f, %.2f)"
-            % (label, r, c.x, c.y, c.z, a.x, a.y, a.z, first, last)
+            f"{label} Part.makeCircle({r:.2f}, App.Vector({c.x:.2f}, {c.y:.2f}, {c.z:.2f}), App.Vector({a.x:.2f}, {a.y:.2f}, {a.z:.2f}), {first:.2f}, {last:.2f})"
         )
     else:
         print(
-            "%s %s (%.2f, %.2f, %.2f) -> (%.2f, %.2f, %.2f)"
-            % (label, type(e.Curve).__name__, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z)
+            f"{label} {type(e.Curve).__name__} ({p0.x:.2f}, {p0.y:.2f}, {p0.z:.2f}) -> ({p1.x:.2f}, {p1.y:.2f}, {p1.z:.2f})"
         )
 
 
@@ -94,14 +91,14 @@ def debugWire(label, w):
     """debugWire(label, w) ... prints python statements for all edges of w to be added to the object tree in a group."""
     if not PrintWireDebug:
         return
-    print("#%s wire >>>>>>>>>>>>>>>>>>>>>>>>" % label)
-    print("grp = FreeCAD.ActiveDocument.addObject('App::DocumentObjectGroup', '%s')" % label)
+    print(f"#{label} wire >>>>>>>>>>>>>>>>>>>>>>>>")
+    print(f"grp = FreeCAD.ActiveDocument.addObject('App::DocumentObjectGroup', '{label}')")
     for i, e in enumerate(w.Edges):
-        edge = "%s_e%d" % (label, i)
-        debugEdge("%s = " % edge, e)
-        print("Part.show(%s, '%s')" % (edge, edge))
+        edge = f"{label}_e{i}"
+        debugEdge(f"{edge}", e)
+        print(f"Part.show({edge}, '{edge}')")
         print("grp.addObject(FreeCAD.ActiveDocument.ActiveObject)")
-    print("#%s wire <<<<<<<<<<<<<<<<<<<<<<<<" % label)
+    print(f"#{label} wire <<<<<<<<<<<<<<<<<<<<<<<<")
 
 
 def getCoincideTolerance(edges):
@@ -200,7 +197,7 @@ def orientWire(w, forward=True):
     If forward = False the wire is oriented counter clockwise.
     If forward = None the orientation is determined by the order in which the edges appear in the wire.
     """
-    Path.Log.debug("orienting forward: {}: {} edges".format(forward, len(w.Edges)))
+    Path.Log.debug(f"orienting forward: {forward}: {len(w.Edges)} edges")
     wire = Part.Wire(_orientEdges(w.Edges))
     if forward is not None:
         if forward != _isWireClockwise(wire):
@@ -210,14 +207,20 @@ def orientWire(w, forward=True):
     return wire
 
 
+def discretizeWire(wire, tolerance=0.01):
+    """discretizeWire(wire) ... discretize any non-line edges with lines."""
+    ps = wire.discretize(Deflection=tolerance)
+    line_edges = [Part.makeLine(ps[i], ps[i + 1]) for i in range(len(ps) - 1)]
+
+    return Part.Wire(line_edges)
+
+
 def approximateWire(wire, tolerance=0.01):
-    """approximateWire approximates any non-line/arc edges with lines or arcs.
-    Edges that are lines or circular arcs are kept as-is.
+    """approximates any non-line/arc edges with lines and arcs and calls Part.__sortEdges__.
     tolerance: Deflection tolerance for approximation. Must be positive if wire contains non-line/arc edges.
     Returns the wire with non-line/arc edges replaced by arcs and line segments.
     """
     processed_edges = []
-    modified = False
     for edge in wire.Edges:
         curve = edge.Curve
         if isinstance(curve, (Part.Line, Part.LineSegment, Part.Circle, Part.ArcOfCircle)):
@@ -229,7 +232,7 @@ def approximateWire(wire, tolerance=0.01):
                 raise ValueError(
                     "tolerance parameter is required to be a positive value to approximate non-line/arc edges"
                 )
-            modified = True
+            original = edge
 
             # Convert to BSpline first if appropriate, to enable arc fitting
             if isinstance(curve, (Part.Ellipse, Part.Hyperbola, Part.Parabola)):
@@ -239,27 +242,36 @@ def approximateWire(wire, tolerance=0.01):
             elif isinstance(curve, Part.BezierCurve):
                 # Convert BezierCurve to BSpline
                 curve = edge.Curve.toBSpline()
-                edge = curve.toShape()
+                edge = curve.toShape(*edge.ParameterRange)
 
             if isinstance(edge.Curve, Part.BSplineCurve):
                 # Convert BSpline to arcs
                 curve = edge.Curve
                 trimmed_curve = curve.trim(*edge.ParameterRange)
                 curves = trimmed_curve.toBiArcs(tolerance)
-                for curve in curves:
-                    processed_edges.append(curve.toShape())
+                new_edges = [curve.toShape() for curve in curves]
             else:
                 # For other curve types, fall back to discretization to line segments
                 vertices = edge.discretize(Deflection=tolerance)
-                line_edges = [
+                new_edges = [
                     Part.makeLine(vertices[i], vertices[i + 1]) for i in range(len(vertices) - 1)
                 ]
-                processed_edges.extend(line_edges)
 
-    # Reassemble the wire if any edges were replaced
-    if modified:
-        return Part.Wire(Part.__sortEdges__(processed_edges))
-    return wire
+            # Overwrite start/end vertices of the approximated edge with the originals
+            new_edges[0] = new_edges[0].replaceShape(
+                [(new_edges[0].firstVertex(), original.firstVertex())]
+            )
+            new_edges[-1] = new_edges[-1].replaceShape(
+                [(new_edges[-1].lastVertex(), original.lastVertex())]
+            )
+
+            # Preserve edge reversal in the approximation
+            if original.Orientation == "Reversed":
+                new_edges = [e.reversed() for e in reversed(new_edges)]
+
+            processed_edges.extend(new_edges)
+
+    return Part.Wire(Part.__sortEdges__(processed_edges))
 
 
 def wireToCArea(wire, tolerance=0.01):
@@ -274,9 +286,15 @@ def wireToCArea(wire, tolerance=0.01):
     a = area.Area()
     c = area.Curve()
 
+    # coincideTolerance = getCoincideTolerance(wire.Edges)
+    # if coincideTolerance is None or coincideTolerance > Path.Geom.Tolerance:
+    #     wire = discretizeWire(wire, tolerance)
+    # else:
+    #     wire = approximateWire(wire, tolerance)
+    # edges = _orientEdges(Part.__sortEdges__(wire.Edges))
     # Approximate wire as lines and arcs
     wire = approximateWire(wire, tolerance)
-    edges = _orientEdges(Part.__sortEdges__(wire.Edges))
+    edges = wire.Edges
 
     # Add the first point (start of first edge)
     if len(edges) > 0:
@@ -429,6 +447,10 @@ def offsetWire(wire, base, offset, tolerance=0.01):
     if len(wire.Edges) == 0:
         return [], []
 
+    # return original wire if offset is zero
+    if Path.Geom.isRoughly(offset, 0):
+        return [wire], [wire]
+
     debugWire("wire", wire)
 
     # Store original accuracy and set to tolerance for better precision
@@ -451,6 +473,15 @@ def offsetWire(wire, base, offset, tolerance=0.01):
 
         for i, w in enumerate(neg_wires):
             debugWire(f"negativeOffset_{i}", w)
+
+        if base and any(not w.isClosed() for w in pos_wires + neg_wires):
+            # In case of open wires, cuts pos_wires and neg_wires by solids
+            # Assumed that remaining edges from pos_wires should be longer
+            def cutLength(wires):
+                """Calculate total length of edges after cutting by solid"""
+                return sum(e.Length for e in Part.Compound(wires).cut(base).Edges)
+
+            return sorted([pos_wires, neg_wires], key=cutLength, reverse=True)
 
         # Return
         return pos_wires, neg_wires
@@ -570,11 +601,13 @@ def getClearedAreas(currentOp, bbox):
     representation carries exactly, arcs included. (Path.Area has no
     transform, so the path is moved rather than the area.)
     """
+    from PathScripts.PathUtils import getOperations
+
     clearedAreas = []
     job = currentOp.Proxy.job
     tol = job.GeometryTolerance.getValueAs("mm")
     currentFrame = PathUtil.workplaneForOp(currentOp)
-    for op in job.Operations.Group:
+    for op in getOperations(job):
         baseOp = PathDressup.baseOp(op)
         if baseOp.Name == currentOp.Name:
             break
