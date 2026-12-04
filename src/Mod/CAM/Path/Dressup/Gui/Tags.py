@@ -75,29 +75,35 @@ class PathDressupTagTaskPanel:
         self.editItem = None
 
     def getStandardButtons(self):
+        print("getStandardButtons")
         return (
             QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Apply | QtGui.QDialogButtonBox.Cancel
         )
 
     def clicked(self, button):
+        print("clicked")
         if button == QtGui.QDialogButtonBox.Apply:
             self.getFields()
             self.obj.Proxy.execute(self.obj, False)
             self.isDirty = False
 
     def modifyStandardButtons(self, buttonBox):
+        print("modifyStandardButtons")
         self.buttonBox = buttonBox
         self.getPoint.buttonBox = buttonBox
 
     def abort(self):
+        print("abort")
         FreeCAD.ActiveDocument.abortTransaction()
         self.cleanup(False)
 
     def reject(self):
+        print("reject")
         FreeCAD.ActiveDocument.abortTransaction()
         self.cleanup(True)
 
     def accept(self):
+        print("accept")
         FreeCAD.ActiveDocument.commitTransaction()
         self.cleanup(True)
         if self.isDirty:
@@ -105,6 +111,7 @@ class PathDressupTagTaskPanel:
             FreeCAD.ActiveDocument.recompute()
 
     def cleanup(self, gui):
+        print("cleanup")
         self.viewProvider.clearTaskPanel()
         if gui:
             FreeCADGui.ActiveDocument.resetEdit()
@@ -114,6 +121,7 @@ class PathDressupTagTaskPanel:
                 self.jvo.show()
 
     def getTags(self, includeCurrent):
+        print("getTags")
         tags = []
         index = self.form.lwTags.currentRow()
         for i in range(self.form.lwTags.count()):
@@ -127,6 +135,7 @@ class PathDressupTagTaskPanel:
         return tags
 
     def getFields(self):
+        print("getFields")
         width = FreeCAD.Units.Quantity(self.form.ifWidth.text()).Value
         height = FreeCAD.Units.Quantity(self.form.ifHeight.text()).Value
         angle = self.form.dsbAngle.value()
@@ -209,6 +218,7 @@ class PathDressupTagTaskPanel:
         self.updateTagsView()
 
     def copyNewTags(self):
+        print("copyNewTags")
         objs = FreeCAD.ActiveDocument.Objects
         tags = [o for o in objs if "DressupTag" in o.Name and self.obj.Name != o.Name]
         tagsLabels = [t.Label for t in tags]
@@ -226,36 +236,44 @@ class PathDressupTagTaskPanel:
             self.updateTagsView()
 
     def updateModel(self):
+        print("updateModel")
         self.getFields()
         self.updateTagsView()
         self.isDirty = True
 
     def selectTagWithId(self, index):
+        print("selectTagWithId")
         Path.Log.track(index)
         self.form.lwTags.setCurrentRow(index)
 
     def whenTagSelectionChanged(self):
+        print("whenTagSelectionChanged")
         index = self.form.lwTags.currentRow()
         self.form.pbRemove.setEnabled(index != -1)
         self.form.pbEdit.setEnabled(index != -1)
         self.viewProvider.selectTag(index)
 
     def whenTagsViewChanged(self):
+        print("whenTagsViewChanged")
         self.updateTagsViewWith(self.getTags(True))
 
     def updateTagsViewWith(self, tags):
+        print("updateTagsViewWith")
         self.tags = tags
         self.Positions = [FreeCAD.Vector(t[0], t[1], 0) for t in tags]
         self.Disabled = [i for i, t in enumerate(tags) if not t[2]]
         self.updateTagsView()
 
     def removeSelectedTag(self):
+        print("removeSelectedTag")
         self.updateTagsViewWith(self.getTags(False))
 
     def clearTagsList(self):
+        print("clearTagsList")
         self.updateTagsViewWith([])  # remove all tags
 
     def switchTags(self):
+        print("getswitchTagsTags")
         if self.Disabled:  # enable all tags
             self.Disabled = []
         else:  # disable all tags
@@ -264,22 +282,25 @@ class PathDressupTagTaskPanel:
         self.updateTagsView()
 
     def addNewTagAt(self, point, obj):
+        print("addNewTagAt", point, obj)
         # The pick is a world point; the path and the tag positions are in
         # the base operation's frame.
         if point:
             point = PathUtil.workplaneForOp(self.obj).inverse().multVec(point)
-        if point and obj and self.obj.Proxy.pointIsOnPath(self.obj, point):
+        if point and self.obj.Proxy.pointIsOnPath(self.obj, point):
             Path.Log.info(f"addNewTagAt({point.x:.2f}, {point.y:.2f})")
             self.Positions.append(FreeCAD.Vector(point.x, point.y, 0))
             self.updateTagsView()
         else:
-            Path.Log.notice(f"ignore new tag at {point} (obj={obj}, on-path=0")
+            Path.Log.notice(f"ignore new tag at {point}")
 
     def addNewTag(self):
+        print("addNewTag")
         self.tags = self.getTags(True)
         self.getPoint.getPoint(self.addNewTagAt, frame=PathUtil.workplaneForOp(self.obj))
 
     def editTagAt(self, point, obj):
+        print("editTagAt", point)
         Path.Log.track(point, obj)
         if point:
             point = PathUtil.workplaneForOp(self.obj).inverse().multVec(point)
@@ -293,6 +314,7 @@ class PathDressupTagTaskPanel:
             self.updateTagsViewWith(tags)
 
     def editTag(self, item):
+        print("editTag", item)
         if item:
             self.tags = self.getTags(True)
             self.editItem = item.data(self.DataID)
@@ -303,6 +325,7 @@ class PathDressupTagTaskPanel:
             self.getPoint.getPoint(self.editTagAt, frame.multVec(FreeCAD.Vector(x, y, z)), frame)
 
     def editSelectedTag(self):
+        print("editSelectedTag")
         self.editTag(self.form.lwTags.currentItem())
 
     def setFields(self):

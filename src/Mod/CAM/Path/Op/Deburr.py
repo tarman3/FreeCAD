@@ -29,6 +29,7 @@ import Path.Op.EngraveBase as PathEngraveBase
 import Path.Op.Util as PathOpUtil
 import math
 
+from PathScripts import PathUtils
 from PySide.QtCore import QT_TRANSLATE_NOOP
 
 # lazily loaded modules
@@ -192,7 +193,7 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         if dataType == "raw":
             return enums
 
-        data = list()
+        data = []
         idx = 0 if dataType == "translated" else 1
 
         Path.Log.debug(enums)
@@ -203,6 +204,13 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         Path.Log.debug(data)
 
         return data
+
+    def opDeprecationNotice(self, obj):
+        return PathOp.deprecationNotice(
+            translate("PathDeburr", "The Deburr operation"),
+            translate("PathDeburr", "the Deburring operation"),
+            stage=PathOp.DeprecationStage.Hidden,
+        )
 
     def opOnDocumentRestored(self, obj):
         obj.setEditorMode("Join", 2)  # hide for now
@@ -411,12 +419,12 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         if radius_top > radius_bottom:
             obj.Side = "Inside"
 
+        step = PathUtils.evalStepDown(0, depth, obj.StepDown.Value, obj.StepDownMode)
         zValues = []
-        z = 0
-        if obj.StepDown.Value != 0:
-            while z + obj.StepDown.Value < depth:
-                z = z + obj.StepDown.Value
-                zValues.append(z)
+        z = step
+        while Path.Geom.isStrictlyLess(z, depth):
+            zValues.append(z)
+            z += step
 
         zValues.append(depth)
         Path.Log.track(obj.Label, depth, zValues)
@@ -437,11 +445,10 @@ class ObjectDeburr(PathEngraveBase.ObjectOp):
         obj.Width = "1 mm"
         obj.ExtraDepth = "0.5 mm"
         obj.Join = "Round"
-        obj.setExpression("StepDown", "0 mm")
-        obj.StepDown = "0 mm"
         obj.Direction = "CW"
         obj.Side = "Outside"
         obj.EntryPoint = 0
+        obj.StepDownMode = "Single pass"
 
 
 def SetupProperties():

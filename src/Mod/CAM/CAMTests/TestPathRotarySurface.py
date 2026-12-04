@@ -32,7 +32,7 @@ import Path.Main.Workplane as PathWorkplane
 from CAMTests.PathTestUtils import PathTestBase
 
 try:
-    import ocl  # noqa: F401
+    import ocl
 
     HAVE_OCL = True
 except ImportError:
@@ -77,16 +77,12 @@ def _make_tapered_part(doc, length=40.0, r0=8.0, r1=12.0, axis="X"):
 def _setup_cyl_stock_along_axis(job, radius, length, axis):
     """Replace the Job's stock with a CreateCylinder oriented along axis."""
     if axis == "X":
-        placement = FreeCAD.Placement(
-            FreeCAD.Vector(-length / 2.0, 0, 0),
-            FreeCAD.Rotation(FreeCAD.Vector(0, 1, 0), 90.0),
-        )
+        placement = FreeCAD.Placement(FreeCAD.Vector(-length / 2.0, 0, 0), FreeCAD.Rotation())
     else:
-        placement = FreeCAD.Placement(
-            FreeCAD.Vector(0, -length / 2.0, 0),
-            FreeCAD.Rotation(FreeCAD.Vector(1, 0, 0), -90.0),
-        )
-    new_stock = PathStock.CreateCylinder(job, radius=radius, height=length, placement=placement)
+        placement = FreeCAD.Placement(FreeCAD.Vector(0, -length / 2.0, 0), FreeCAD.Rotation())
+    new_stock = PathStock.CreateCylinder(
+        job, radius=radius, height=length, placement=placement, axis=axis
+    )
     # Drop the auto-created stock; install ours.
     if job.Stock and job.Stock is not new_stock:
         try:
@@ -164,9 +160,7 @@ class TestPathRotarySurface(PathTestBase):
         op.StopAngle = 360.0
         op.StepOver = 4.0
         op.AngularResolution = 15.0
-        # Clear the OpToolDiameter expression that the SetupSheet auto-binds.
-        op.setExpression("StepDown", None)
-        op.StepDown = 0.0  # single radial pass by default; test_07 covers multi-pass
+        op.StepDownMode = "Single pass"  # single radial pass by default; test_07 covers multi-pass
         op.RadialStockToLeave = 0.0
         op.MaxFeed = 5000.0
         op.LinearDeflection = 0.2
@@ -388,7 +382,7 @@ class TestPathRotarySurface(PathTestBase):
 
     def test10_centerline_feed_clamp_logs(self):
         """rotary_spiral.generate logs when the rotary feed is clamped."""
-        import Path.Base.Generator.rotary_spiral as rotary_spiral
+        from Path.Base.Generator import rotary_spiral
 
         # 12-step grid, all radii ~0.5 mm — small enough that the
         # effective rotary feed F * 360/(2π·r) blows past max_feed.
