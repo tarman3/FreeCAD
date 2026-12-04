@@ -683,7 +683,7 @@ class TaskPanelPage:
         tcCount = 0
         selfBase = PathDressupUtils.baseOp(self.obj)
         for job in PathUtils.GetJobs():
-            for op in job.Operations.Group:
+            for op in PathUtils.getOperations(job):
                 opBase = PathDressupUtils.baseOp(op)
                 if opBase == selfBase:
                     continue
@@ -820,7 +820,7 @@ class TaskPanelBaseGeometryPage(TaskPanelPage):
         Helper method to modify the current form immediately after
         it is loaded."""
         # Determine if Job operations are available with Base Geometry
-        ops = self.job.Operations.Group
+        ops = PathUtils.getOperations(self.job)
         availableOps = []
         for op in ops:
             if hasattr(op, "Base") and isinstance(op.Base, list) and op.Base:
@@ -1176,7 +1176,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.startDepth = PathGuiUtil.QuantitySpinBox(self.form.startDepth, obj, "StartDepth")
         else:
             self.form.startDepth.hide()
-            self.form.startDepthLabel.hide()
+            self.form.startDepthLabel.setEnabled(False)
             self.form.startDepthSet.hide()
 
         if self.haveFinalDepth():
@@ -1192,14 +1192,17 @@ class TaskPanelHeightsPage(TaskPanelPage):
                 )
             else:
                 self.form.finalDepth.hide()
-                self.form.finalDepthLabel.hide()
+                self.form.finalDepthLabel.setEnabled(False)
             self.form.finalDepthSet.hide()
 
         if self.haveStepDown():
             self.stepDown = PathGuiUtil.QuantitySpinBox(self.form.stepDown, obj, "StepDown")
+            for mode in ("Multi pass", "Multi pass with equal steps", "Single pass"):
+                self.form.StepDownMode.addItem(translate("CAM_Operation", mode), mode)
         else:
+            self.form.groupStepDown.hide()
             self.form.stepDown.hide()
-            self.form.stepDownLabel.hide()
+            self.form.stepDownLabel.setEnabled(False)
 
         if self.haveFinishDepth():
             self.finishDepth = PathGuiUtil.QuantitySpinBox(
@@ -1294,6 +1297,9 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.finalDepth.updateProperty()
         if self.haveStepDown():
             self.stepDown.updateProperty()
+            mode = self.form.StepDownMode.currentData()
+            if mode and obj.StepDownMode != mode:
+                obj.StepDownMode = mode
         if self.haveFinishDepth():
             self.finishDepth.updateProperty()
         if PathOp.FeatureLinking & self.features:
@@ -1301,6 +1307,8 @@ class TaskPanelHeightsPage(TaskPanelPage):
             mode = self.form.CollisionAvoidanceStrategy.currentData()
             if mode and obj.CollisionAvoidanceStrategy != mode:
                 obj.CollisionAvoidanceStrategy = mode
+            if obj.FlexyHeight != self.form.chkFlexyHeight:
+                obj.FlexyHeight = self.form.chkFlexyHeight.isChecked()
 
     def setFields(self, obj):
         self.safeHeight.updateWidget()
@@ -1311,6 +1319,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             self.finalDepth.updateWidget()
         if self.haveStepDown():
             self.stepDown.updateWidget()
+            self.selectInComboBox(obj.StepDownMode, self.form.StepDownMode)
         if self.haveFinishDepth():
             self.finishDepth.updateWidget()
         if PathOp.FeatureLinking & self.features:
@@ -1320,6 +1329,8 @@ class TaskPanelHeightsPage(TaskPanelPage):
                 self.form.CollisionAvoidanceStrategy.blockSignals(True)
                 self.form.CollisionAvoidanceStrategy.setCurrentIndex(index)
                 self.form.CollisionAvoidanceStrategy.blockSignals(False)
+            self.form.chkFlexyHeight.setChecked(obj.FlexyHeight)
+
         if hasattr(obj, "Workplane") and getattr(self, "hasWorkplaneSelector", False):
             self.populateWorkplanes(obj)
             linked = obj.Workplane
@@ -1330,6 +1341,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
                 self.form.workplane.blockSignals(False)
 
         self.updateSelection(obj, FreeCADGui.Selection.getSelectionEx())
+        self.updateVisibility()
 
     def getSignalsForUpdate(self, obj):
         signals = []
@@ -1341,11 +1353,13 @@ class TaskPanelHeightsPage(TaskPanelPage):
             signals.append(self.form.finalDepth.editingFinished)
         if self.haveStepDown():
             signals.append(self.form.stepDown.editingFinished)
+            signals.append(self.form.StepDownMode.currentIndexChanged)
         if self.haveFinishDepth():
             signals.append(self.form.finishDepth.editingFinished)
         if PathOp.FeatureLinking & self.features:
             signals.append(self.form.CollisionClearance.editingFinished)
             signals.append(self.form.CollisionAvoidanceStrategy.currentIndexChanged)
+            signals.append(self.form.chkFlexyHeight.checkStateChanged)
         signals.append(self.form.workplane.currentIndexChanged)
         return signals
 
@@ -1356,6 +1370,7 @@ class TaskPanelHeightsPage(TaskPanelPage):
             "StartDepth",
             "FinalDepth",
             "StepDown",
+            "StepDownMode",
             "FinishDepth",
             "CollisionAvoidanceStrategy",
             "CollisionClearance",
@@ -1373,6 +1388,8 @@ class TaskPanelHeightsPage(TaskPanelPage):
                 lambda: self.depthSet(obj, self.finalDepth, "FinalDepth")
             )
         self.form.resetDefaults.clicked.connect(lambda: self.resetDefaults(obj))
+        self.form.StepDownMode.currentIndexChanged.connect(self.updateVisibility)
+        self.form.CollisionAvoidanceStrategy.currentIndexChanged.connect(self.updateVisibility)
 
     def resetDefaults(self, obj):
         """Re-derive every height and depth for the operation's current work
@@ -1409,6 +1426,18 @@ class TaskPanelHeightsPage(TaskPanelPage):
         enabled = self.selectionZLevel(obj, sel) is not None
         self.form.startDepthSet.setEnabled(enabled)
         self.form.finalDepthSet.setEnabled(enabled)
+
+    def updateVisibility(self):
+        if self.haveStepDown():
+            enabled = self.form.StepDownMode.currentIndex() < 2
+            self.form.stepDown.setEnabled(enabled)
+            self.form.stepDownLabel.setEnabled(enabled)
+            if self.haveFinishDepth():
+                self.form.finishDepthLabel.setEnabled(enabled)
+                self.form.finishDepth.setEnabled(enabled)
+        if PathOp.FeatureLinking & self.features:
+            enabled = self.form.CollisionAvoidanceStrategy.currentIndex() > 1
+            self.form.chkFlexyHeight.setEnabled(enabled)
 
 
 class TaskPanelToolControllerPage(TaskPanelPage):
@@ -1672,9 +1701,18 @@ class TaskPanel:
                 PathUtil.clearExpressionEngine(self.obj)
                 FreeCAD.ActiveDocument.removeObject(self.obj.Name)
             except Exception as ee:
-                Path.Log.debug("{}\n".format(ee))
+                Path.Log.debug(f"{ee}\n")
             FreeCAD.ActiveDocument.commitTransaction()
-        self.cleanup(resetEdit)
+            # Object was removed; nothing meaningful to recompute, and the
+            # owning document still needs a refresh to drop view artifacts.
+            self.cleanup(resetEdit, recompute=True)
+        else:
+            # Edit-mode cancel: abortTransaction has already rolled back any
+            # property writes the user made, so re-running opExecute would
+            # just regenerate an unchanged toolpath.  Skip the recompute so
+            # long-running ops (Surface3D, Adaptive, etc.) don't pay for a
+            # cancel.
+            self.cleanup(resetEdit, recompute=False)
         return True
 
     def preCleanup(self):
@@ -1685,13 +1723,14 @@ class TaskPanel:
         self.obj.ViewObject.Proxy.clearTaskPanel()
         self.obj.ViewObject.Visibility = self.visibility
 
-    def cleanup(self, resetEdit):
+    def cleanup(self, resetEdit, recompute=True):
         """cleanup() ... implements common cleanup tasks."""
         self.panelCleanup()
         FreeCADGui.Control.closeDialog()
         if resetEdit:
             FreeCADGui.ActiveDocument.resetEdit()
-        FreeCAD.ActiveDocument.recompute()
+        if recompute:
+            FreeCAD.ActiveDocument.recompute()
 
     def pageDirtyChanged(self, page):
         """pageDirtyChanged(page) ... internal callback"""
