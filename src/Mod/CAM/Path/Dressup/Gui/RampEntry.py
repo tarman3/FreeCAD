@@ -47,6 +47,23 @@ LEGACY_METHODS = {
     "RampMethod4": "RampAndContinue",
 }
 
+METHODS_DESC = (
+    "How to replace each plunge with a ramp."
+    "\n\nHelix: spiral down along a closed contour to the next step down,"
+    " then cut a last flat lap at final depth."
+    "\n    On a multi-level profile this is one continuous spiral from top to bottom."
+    "\n    Open paths keep their plunges."
+    "\n\nRampAndReturn: ramp down along the path,"
+    " then go back along it at depth to where the plunge ended."
+    "\n\nReverseRamp: travel along the path at the plunge's start height,"
+    " then ramp back down along it to where the plunge ended."
+    "\n\nZigZag: ramp down along the path for half the depth,"
+    " then ramp back down to where the plunge ended."
+    "\n\nRampAndContinue: ramp down along the path and keep cutting from there."
+    "\n    At final depth, a closed contour goes on past its start"
+    " to cut what the ramp left."
+)
+
 
 class ObjectDressup:
     def __init__(self, obj, base):
@@ -68,20 +85,7 @@ class ObjectDressup:
             "Path",
             QT_TRANSLATE_NOOP(
                 "App::Property",
-                "How to replace each plunge with a ramp.\n"
-                "\nHelix: spiral down along a closed contour to the next step down,"
-                " then cut a last flat lap at final depth."
-                " On a multi-level profile this is one continuous spiral from top to bottom."
-                " Open paths keep their plunges."
-                "\nRampAndReturn: ramp down along the path,"
-                " then go back along it at depth to where the plunge ended."
-                "\nReverseRamp: travel along the path at the plunge's start height,"
-                " then ramp back down along it to where the plunge ended."
-                "\nZigZag: ramp down along the path for half the depth,"
-                " then ramp back down to where the plunge ended."
-                "\nRampAndContinue: ramp down along the path and keep cutting from there."
-                " At final depth, a closed contour goes on past its start"
-                " to cut what the ramp left.",
+                METHODS_DESC,
             ),
         )
         obj.addProperty(
@@ -199,11 +203,15 @@ class ObjectDressup:
             obj.RampVertical = True
 
         # update enumeration, migrating the old method names
-        method = LEGACY_METHODS.get(obj.Method, obj.Method)
-        for n in self.propertyEnumerations():
-            if n[0] == "Method":
-                setattr(obj, n[0], n[1])
-        obj.Method = method
+        if any(name in obj.getEnumerationsOfProperty("Method") for name in LEGACY_METHODS):
+            method = LEGACY_METHODS.get(obj.Method, obj.Method)
+            for n in self.propertyEnumerations():
+                if n[0] == "Method":
+                    setattr(obj, n[0], n[1])
+            obj.Method = method
+            obj.setDocumentationOfProperty(
+                "Method", QT_TRANSLATE_NOOP("App::Property", METHODS_DESC)
+            )
 
         self.setEditorProperties(obj)
 
