@@ -818,7 +818,7 @@ GuiDisplay::GuiDisplay(QWidget* parent)
         [this](int view) { pickView(view); }
     );
     showView();
-    for (QWidget* choice : {ui->viewChoice, ui->turnPartChoice}) {
+    for (QWidget* choice : {ui->viewChoice, ui->turnPartChoice, ui->engineChoice}) {
         choice->setAttribute(Qt::WA_StyledBackground);
         choice->setStyleSheet(QString::fromLatin1(SegmentedStyle).arg(choice->objectName()));
     }
@@ -890,6 +890,9 @@ GuiDisplay::GuiDisplay(QWidget* parent)
         Q_EMIT tablePoseEnableChanged(pose != 0);
     });
     setTablePose(true);
+    engineGroup = addChoice({ui->engineDexelButton, ui->engineCsgButton}, [this](int engine) {
+        Q_EMIT dexelEnableChanged(engine == 0);
+    });
 
     // the stop at and settings panels drop down from their buttons (opened above them by
     // eventFilter)
@@ -1699,10 +1702,12 @@ void GuiDisplay::setSpeed(float s)
 
 // CSG playback speeds; 1 is 60 path steps a second
 static const std::vector<float> speeds = {0.5f, 1, 2, 5, 10, 15, 25, 50};
+// dexel playback speeds, as multiples of real time at the programmed feeds
+static const std::vector<float> dexelSpeeds = {0.5f, 1, 2, 5, 10, 15, 25, 50, 100, 250, 500, 1000};
 
 void GuiDisplay::onSlowerFasterButtonClicked()
 {
-    const std::vector<float>& list = speeds;
+    const std::vector<float>& list = dexel ? dexelSpeeds : speeds;
     // the listed speed nearest the current one
     auto it = std::ranges::min_element(list, {}, [this](float s) { return std::fabs(s - speed); });
 
@@ -1873,6 +1878,12 @@ void GuiDisplay::setRotateEnabled(bool b)
 void GuiDisplay::setPauses(const std::vector<float>& stops, const std::vector<float>& toolChanges)
 {
     opMarkers->setPauses(stops, toolChanges);
+}
+
+void GuiDisplay::setDexelEnabled(bool b)
+{
+    dexel = b;
+    setChoice(engineGroup, b ? 0 : 1);
 }
 
 void GuiDisplay::setFps(float fps, bool shown)

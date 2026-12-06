@@ -39,12 +39,56 @@ import CAMSimulator
 
 from FreeCAD import Vector, Placement, Rotation
 
+translate = FreeCAD.Qt.translate
+
 if FreeCAD.GuiUp:
     import FreeCADGui
     from PySide import QtGui, QtCore
     from PySide.QtGui import QDialogButtonBox
 
 _filePath = os.path.dirname(os.path.abspath(__file__))
+
+SIM_PREFS = "User parameter:BaseApp/Preferences/Mod/CAM/Simulator"
+
+
+# CAMSimulator's ray planner (DexelSimulation.cpp): the Accuracy range, the rays per longest stock
+# side and per tool diameter at quality 10, and the spacing in mm at quality 1 without tools and
+# for a stock with shapes of its own
+QUALITY_RANGE = (1, 10)
+RAYS_PER_SIDE = 60.0
+RAYS_PER_DIAMETER = 4.0
+MIN_SPACING = 4.0
+DETAIL_SPACING = 16.0
+
+
+def _clampQuality(quality):
+    return min(max(quality, QUALITY_RANGE[0]), QUALITY_RANGE[1])
+
+
+def StockSpacing(maxDimension, quality, diameters=(), detailed=False):
+    """Return the stock's ray spacing, mm, as CAMSimulator plans it for quality 1 to 10: the
+    longest side over 60 times quality, at least what the smallest of the tools' diameters needs
+    (4 rays across at quality 10), or 4 mm over quality without tools. detailed: the stock has
+    shapes of its own (HasShapesOfItsOwn), so no coarser than without tools."""
+    q = _clampQuality(quality)
+    if diameters:
+        tools = min(diameters) / RAYS_PER_DIAMETER * QUALITY_RANGE[1] / q
+    else:
+        tools = MIN_SPACING / q
+    if detailed:
+        tools = min(tools, DETAIL_SPACING / q)
+    return max(maxDimension / (RAYS_PER_SIDE * q), tools)
+
+
+# a stock with more faces than a box, or with a face that is not flat, has shapes of its own, as
+# CAMSimulator counts them
+PLAIN_STOCK_FACES = 6
+
+
+def HasShapesOfItsOwn(shape):
+    """Whether shape, a stock, is no plain block: cut by an earlier Job, say, or a round blank."""
+    faces = shape.Faces
+    return len(faces) > PLAIN_STOCK_FACES or not all(map(PathUtil.isPlanarFace, faces))
 
 
 def IsSame(x, y):
@@ -288,6 +332,13 @@ class CAMSimulation:
         form = self.taskForm.form
         self.Connect(form.toolButtonPlay, self.SimPlay)
         form.sliderAccuracy.valueChanged.connect(self.onAccuracyBarChange)
+        # The simulator saves its Dexel switch as it is flipped; the ray spacing is for dexels
+        # only. The group is kept: its observers go when it does.
+        self.simPrefs = FreeCAD.ParamGet(SIM_PREFS)
+        self.prefsObserver = _PrefObserver("Dexel", self.onAccuracyBarChange)
+        # however the panel goes (Close, another task panel, the document closing), nothing is
+        # left to call it once its widgets are gone
+        form.destroyed.connect(self.cancel)
         self.onAccuracyBarChange()
 
         prefs = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Mod/CAM")
@@ -300,6 +351,8 @@ class CAMSimulation:
         self.onJobChange()
         form.listOperations.itemChanged.connect(self.onOperationItemChange)
         FreeCADGui.Control.showDialog(self.taskForm)
+        # attached once the panel shows, so a refused panel leaves nothing behind
+        self.simPrefs.Attach(self.prefsObserver)
         self.millSim = CAMSimulator.PathSim()
         self.job = self.jobs[self.taskForm.form.comboJobs.currentIndex()]
         # self.SetupSimulation()
@@ -370,17 +423,49 @@ class CAMSimulation:
             self.baseShape = Part.makeCompound([o.Shape for o in j.Model.OutList])
         else:
             self.baseShape = None
+        self.onAccuracyBarChange()
 
     def onAccuracyBarChange(self):
-        """Update simulation quality"""
+        """Update simulation quality, its label showing the ray spacing it gives this Job's
+        stock; with the dexel stock off (CSG), no spacing"""
         form = self.taskForm.form
+        checked = [
+            op
+            for i, op in enumerate(getattr(self, "operations", []))
+            if form.listOperations.item(i).checkState() == QtCore.Qt.CheckState.Checked
+        ]
         self.quality = form.sliderAccuracy.value()
-        qualText = QtCore.QT_TRANSLATE_NOOP("CAM_Simulator", "High")
+        qualText = translate("CAM_Simulator", "High")
         if self.quality < 4:
-            qualText = QtCore.QT_TRANSLATE_NOOP("CAM_Simulator", "Low")
+            qualText = translate("CAM_Simulator", "Low")
         elif self.quality < 9:
-            qualText = QtCore.QT_TRANSLATE_NOOP("CAM_Simulator", "Medium")
+            qualText = translate("CAM_Simulator", "Medium")
+        rays = self._stockRays(checked, self.quality)
+        if rays is not None:
+
+            def length(mm):
+                # the ray spacing in mm to a tenth, no unit, to compare settings by; a
+                # hundredth below that (a thread mill's)
+                return "%.1f" % mm if mm >= 0.095 else "%.2f" % mm
+
+            qualText = "%s, %s" % (qualText, length(rays))
         form.labelAccuracy.setText(qualText)
+
+    def _stockRays(self, checked, quality):
+        """Return the stock's ray spacing, mm, for the checked operations at quality; None with
+        the dexel stock off (CSG) or no stock."""
+        stock = getattr(getattr(getattr(self, "job", None), "Stock", None), "Shape", None)
+        if not FreeCAD.ParamGet(SIM_PREFS).GetBool("Dexel", True):
+            return None
+        if stock is None or stock.isNull():
+            return None
+        bb = stock.BoundBox
+        # the tools of the checked operations, as the simulation will use them
+        tools = [getattr(PathDressup.toolController(op), "Tool", None) for op in checked]
+        diameters = [float(tool.Diameter) for tool in tools if tool is not None]
+        return StockSpacing(
+            max(bb.XLength, bb.YLength, bb.ZLength), quality, diameters, HasShapesOfItsOwn(stock)
+        )
 
     def followsVisibilityChange(self):
         """Update job list in accordance with operations visibility"""
@@ -399,6 +484,8 @@ class CAMSimulation:
                 playvalid = True
                 break
         form.toolButtonPlay.setEnabled(playvalid)
+        # the tools used set the ray spacing the labels show
+        self.onAccuracyBarChange()
 
     def SimPlay(self):
         """Activate the simulation"""
@@ -476,6 +563,20 @@ class CAMSimulation:
 
     def cancel(self):
         """Cancel the simulation"""
+        self.simPrefs.Detach(self.prefsObserver)
+
+
+class _PrefObserver:
+    """Calls changed when a parameter of the group it is attached to changes: name, or one of
+    names."""
+
+    def __init__(self, names, changed):
+        self.names = (names,) if isinstance(names, str) else tuple(names)
+        self.changed = changed
+
+    def onChange(self, _group, name):
+        if name in self.names:
+            self.changed()
 
 
 class CommandCAMSimulate:
