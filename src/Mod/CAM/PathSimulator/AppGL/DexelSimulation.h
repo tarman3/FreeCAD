@@ -21,6 +21,7 @@
 
 #pragma once
 
+#include "DexelAuto.h"
 #include "DexelStock.h"
 #include "linmath.h"
 #include <array>
@@ -125,6 +126,11 @@ public:
 
 private:
     bool Prepare(const std::vector<MillPathSegment*>& segments, const StockObject& stock);
+    DexelJob JobOf(
+        const std::vector<MillPathSegment*>& segments,
+        const StockObject& stock,
+        float resolution
+    ) const;
     bool Cut(const std::vector<MillPathSegment*>& segments, int pathStep, int subStep);
     void CutStep(MillPathSegment* p, const vec3 lo, const vec3 hi, const std::function<void()>& drawSweep);
     void Rewind(int seg, int snapshot);
