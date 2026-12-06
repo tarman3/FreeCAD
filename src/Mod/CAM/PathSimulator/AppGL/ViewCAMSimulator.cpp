@@ -43,7 +43,9 @@
 #include <Inventor/actions/SoRayPickAction.h>
 #include <Inventor/nodes/SoOrthographicCamera.h>
 #include <Inventor/nodes/SoPerspectiveCamera.h>
+#include <QApplication>
 #include <QCursor>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QStackedLayout>
 #include <QStackedWidget>
@@ -67,6 +69,13 @@ ViewCAMSimulator::ViewCAMSimulator(Gui::Document* pcDocument, QWidget* parent, Q
     // new widget (due to some OpenGL bug). The new widget becomes THE cam simulator.
 
     viewCAMSimulator = this;
+
+    // named from the start: the window shows while the simulation is prepared
+    if (pcDocument != nullptr) {
+        setWindowTitle(
+            tr("%1 - New CAM Simulator").arg(QString::fromUtf8(pcDocument->getDocument()->getName()))
+        );
+    }
 
     mDlg = new DlgCAMSimulator;
     mDlg->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -108,6 +117,27 @@ ViewCAMSimulator::ViewCAMSimulator(Gui::Document* pcDocument, QWidget* parent, Q
     setCentralWidget(container);
 
 #endif
+
+    // Space plays and pauses the simulation while the keyboard is in this view
+    qApp->installEventFilter(this);
+}
+
+bool ViewCAMSimulator::eventFilter(QObject* watched, QEvent* event)
+{
+    // claim Space before FreeCAD's show/hide shortcut or a focused button sees it
+    const auto type = event->type();
+    if ((type == QEvent::ShortcutOverride || type == QEvent::KeyPress) && watched->isWidgetType()
+        && isAncestorOf(static_cast<QWidget*>(watched))) {
+        auto key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Space && key->modifiers() == Qt::NoModifier) {
+            if (type == QEvent::KeyPress && !key->isAutoRepeat()) {
+                mGui->togglePlaying();
+            }
+            event->accept();
+            return true;
+        }
+    }
+    return MDIViewWithCamera::eventFilter(watched, event);
 }
 
 bool ViewCAMSimulator::onMsg(const char* pMsg)
