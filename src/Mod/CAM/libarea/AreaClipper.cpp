@@ -1032,6 +1032,9 @@ void CArea::SetFromResult(
     }
 
     CorrectArcCenters();
+    if (cNeg) {
+        cNeg->get().CorrectArcCenters();
+    }
 }
 
 void CArea::CorrectArcCenters()
