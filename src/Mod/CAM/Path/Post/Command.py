@@ -390,16 +390,15 @@ class CommandPathPostSelected(CommandPathPost):
         opCandidates = []
         for sel in selection:
             if hasattr(sel, "Group"):
-                opCandidates.extend(PathUtils.getOperations(sel))
+                opCandidates.extend(PathUtils.getOperations(sel, unpackArrays=True))
             else:
                 opCandidates.append(sel)
 
-        allOpFromJob = PathUtils.getOperations(job)
-        opCandidates = {o for o in opCandidates if o in allOpFromJob}
-        opCandidates = sorted(opCandidates, key=lambda o: allOpFromJob.index(o))
+        allOpFromJob = set(PathUtils.getOperations(job, unpackArrays=True))
+        opCandidates = {x for x in opCandidates if x in allOpFromJob}
 
         self.operations = None
-        if opCandidates and set(allOpFromJob) != set(opCandidates):
+        if opCandidates and allOpFromJob != opCandidates:
             msgBox = QtGui.QMessageBox()
             msgBox.setWindowTitle("Post Process")
             msgBox.setText("<p align='center'>What needs to be exported?</p>")

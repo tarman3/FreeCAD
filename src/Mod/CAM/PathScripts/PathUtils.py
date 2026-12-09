@@ -566,14 +566,52 @@ def addToJob(obj, jobname=None):
     return job
 
 
-def getOperations(obj, addGroups=False):
+def getOperations(obj, addGroups=False, unpackArrays=False):
     """getOperations() ... returns all operations from job or group, includes sub groups
     addGroups: returns list with group objects"""
+
+    def isArray(obj):
+        """Check if obj is Array"""
+        return hasattr(obj, "Proxy") and type(obj.Proxy).__name__ == "ObjectArray" and obj.Group
+
+    def unpack_arrays(operations):
+        """Replaces arrays by child elements"""
+        for candidate in reversed(operations):
+            if not isArray(candidate):
+                continue
+            i = operations.index(candidate)
+            # replace Array object by all copies
+            operations[i : i + 1] = [op for op in candidate.Group]
+
+    def unpack_arrays_by_tool(operations):
+        """Place child elements after base op to minimize tool changes"""
+        for candidate in reversed(operations):
+            if not isArray(candidate):
+                continue
+            index = operations.index(candidate)
+            # remove Array object from operations list
+            operations.remove(candidate)
+            for child in reversed(candidate.Group):
+                for i, op in enumerate(operations):
+                    if op.Name == child.Base[-1]:
+                        # insert copy after base op
+                        operations.insert(i + 1, child)
+                        break
+                    if isArray(op) and op.Base[-1] == child.Base[-1]:
+                        # export without base operation, add before previous array child
+                        operations.insert(i, child)
+                        break
+                else:
+                    # export without base operation, add in the end
+                    operations.insert(index, child)
 
     def getOpsFromGroup(group):
         operations = []
         for candidate in group.Group:
-            if hasattr(candidate, "Group"):
+            if isArray(candidate):
+                # not unpack array group at this stage
+                operations.append(candidate)
+            elif getattr(candidate, "Group", None):
                 if addGroups:
                     operations.append(candidate)
                 operations.extend(getOpsFromGroup(candidate))
@@ -589,10 +627,21 @@ def getOperations(obj, addGroups=False):
 
     if hasattr(obj, "Proxy") and type(obj.Proxy).__name__ == "ObjectJob":
         group = obj.Operations
+    elif isArray(obj) and (not unpackArrays or not obj.Group):
+        return obj
     else:
         group = obj
 
-    return getOpsFromGroup(group)
+    operations = getOpsFromGroup(group)
+
+    if unpackArrays:
+        job = findParentJob(obj)
+        if getattr(job, "OrderOutputBy", None) == "Tool":
+            unpack_arrays_by_tool(operations)
+        else:
+            unpack_arrays(operations)
+
+    return operations
 
 
 def sort_locations(locations, keys, attractors=None):

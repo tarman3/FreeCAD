@@ -990,7 +990,7 @@ class PostProcessor:
             self._operations = job["operations"]
         if not self._operations:
             # get all operations from 'Operations' group
-            self._operations = getOperations(self._job)
+            self._operations = getOperations(self._job, unpackArrays=True)
 
     @classmethod
     def exists(cls, processor):

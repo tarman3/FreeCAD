@@ -771,7 +771,9 @@ class PostProcessDialog:
         from PathScripts.PathUtils import getOperations
 
         """Return only active operations, matching what the tree widget displays."""
-        return [op for op in getOperations(self.job) if getattr(op, "Active", True)]
+        return [
+            op for op in getOperations(self.job, unpackArrays=True) if getattr(op, "Active", True)
+        ]
 
     def _on_ops_changed(self, _item, _col=None):
         self._update_ops_tab_label()
