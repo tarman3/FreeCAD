@@ -814,7 +814,7 @@ void DexelStock::InitRays(
             const float maxB = std::max({pb[0], pb[1], pb[2]});
             // rays near the triangle's bounds; clamped before the casts, as a fine patch is far
             // from most triangles
-            const auto near = [&g](float x, float o, int n, bool up) {
+            auto near = [&g](float x, float o, int n, bool up) {
                 const float r = std::clamp((x - o) / g.step, -1.f, (float)n);
                 return up ? std::min(n - 1, (int)std::ceil(r)) : std::max(0, (int)std::floor(r));
             };

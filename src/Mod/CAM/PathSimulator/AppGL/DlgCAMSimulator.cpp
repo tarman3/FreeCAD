@@ -667,11 +667,11 @@ std::vector<SimShape> meshInPieces(const Part::TopoShape& shape, float resolutio
 
 }  // namespace
 
-bool DlgCAMSimulator::plannedRays(float& spacing, float& near, int& coarsened) const
+bool DlgCAMSimulator::plannedRays(float& spacing, float& nearValue, int& coarsened) const
 {
     // none while a new start waits: the old stock's would pass for the new settings'
     return !mNeedsInitialize && mMillSimulator
-        && mMillSimulator->mDexelSim.Planned(spacing, near, coarsened);
+        && mMillSimulator->mDexelSim.Planned(spacing, nearValue, coarsened);
 }
 
 void DlgCAMSimulator::setStockShape(const Part::TopoShape& shape, float resolution)
