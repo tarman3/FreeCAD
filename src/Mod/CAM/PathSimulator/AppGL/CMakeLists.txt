@@ -28,6 +28,20 @@ SET(CAMSimulator_SRCS_Module
 )
 
 SET(CAMSimulator_SRCS_Core
+    AxisIndicators.cpp
+    AxisIndicators.h
+    AxisOverlay.cpp
+    AxisOverlay.h
+    DexelAuto.cpp
+    DexelAuto.h
+    DexelCutter.cpp
+    DexelCutter.h
+    DexelMesh.cpp
+    DexelMesh.h
+    DexelStock.cpp
+    DexelStock.h
+    DexelSimulation.cpp
+    DexelSimulation.h
     EndMill.cpp
     EndMill.h
     GCodeParser.cpp
@@ -54,6 +68,7 @@ SET(CAMSimulator_SRCS_Core
     SimShapes.h
     SimRotary.cpp
     SimRotary.h
+    SimUnits.h
     SimTimeline.cpp
     SimTimeline.h
     StockObject.cpp
