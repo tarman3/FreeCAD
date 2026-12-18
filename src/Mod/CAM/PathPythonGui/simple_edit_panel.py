@@ -38,10 +38,13 @@ class SimpleEditPanel:
         self.form = FreeCADGui.PySideUic.loadUi(self._ui_file)
         self._fc = {}
         self._fc_qsb = {}  # QuantitySpinBox widgets
+        self.buttonBox = None
+        self.isDirty = False
         self.setupUi()
 
     def getFields(self):
         print("getFields")
+        self.setDirty()
         for prop_name, (_, get_field, _) in self._fc.items():
             val = get_field()
             if isinstance(getattr(self.obj, prop_name), int):
@@ -130,6 +133,20 @@ class SimpleEditPanel:
             QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Apply | QtGui.QDialogButtonBox.Cancel
         )
 
+    def modifyStandardButtons(self, buttonBox):
+        print("SimpleEditPanel modifyStandardButtons", buttonBox)
+        self.buttonBox = buttonBox
+
+    def setDirty(self):
+        print("SimpleEditPanel setDirty")
+        self.isDirty = True
+        self.buttonBox.button(QtGui.QDialogButtonBox.Apply).setEnabled(True)
+
+    def setClean(self):
+        print("SimpleEditPanel setClean")
+        self.isDirty = False
+        self.buttonBox.button(QtGui.QDialogButtonBox.Apply).setEnabled(False)
+
     def clicked(self, button):
         """Callback for standard buttons"""
         print("SimpleEditPanel clicked", button)
@@ -175,6 +192,7 @@ class SimpleEditPanel:
         self.getFields()
         self.obj.Proxy.execute(self.obj)
         FreeCAD.ActiveDocument.recompute()
+        self.setClean()
 
     def open(self):
         pass
