@@ -30,8 +30,8 @@ class SimpleEditPanel:
     _ui_file = ""
 
     def __init__(self, obj, view):
-        print("SimpleEditPanel __init__", obj, view, view.init)
-        self.deleteOnReject = view.init
+        print("SimpleEditPanel __init__")
+        self.deleteOnReject = view.deleteOnReject
         self.obj = obj
         self.viewProvider = view
         FreeCAD.ActiveDocument.openTransaction(self._transaction_name)
@@ -43,7 +43,7 @@ class SimpleEditPanel:
         self.setupUi()
 
     def getFields(self):
-        print("getFields")
+        print("SimpleEditPanel getFields")
         self.setDirty()
         for prop_name, (_, get_field, _) in self._fc.items():
             val = get_field()
@@ -54,7 +54,7 @@ class SimpleEditPanel:
             prop.updateProperty()
 
     def setFields(self, blockSignals=False):
-        print("setFields")
+        print("SimpleEditPanel setFields")
         for prop_name, (widget, _, set_field) in self._fc.items():
             if blockSignals:
                 widget.blockSignals(blockSignals)
@@ -129,6 +129,7 @@ class SimpleEditPanel:
         widget.blockSignals(False)
 
     def getStandardButtons(self):
+        print("getStandardButtons", self.deleteOnReject)
         return (
             QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Apply | QtGui.QDialogButtonBox.Cancel
         )
@@ -136,6 +137,8 @@ class SimpleEditPanel:
     def modifyStandardButtons(self, buttonBox):
         print("SimpleEditPanel modifyStandardButtons", buttonBox)
         self.buttonBox = buttonBox
+        if not self.deleteOnReject:  # disactive Apply button for old dressup while open Task panel
+            self.setClean()
 
     def setDirty(self):
         print("SimpleEditPanel setDirty")

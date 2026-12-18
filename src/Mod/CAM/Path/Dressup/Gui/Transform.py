@@ -19,8 +19,6 @@
 ################################################################################
 
 import FreeCAD
-import FreeCADGui
-from PathScripts import PathUtils
 from PySide.QtCore import QT_TRANSLATE_NOOP
 
 import Path
@@ -93,91 +91,39 @@ class ObjectDressup:
         PathDressup.placeWithBase(obj)
 
         placement = obj.LocalOffset
-        if placement.isIdentity():
-            obj.Path = obj.Base.Path
-        else:
-            obj.Path = PathUtil.applyPlacementToPath(placement, obj.Base.Path)
+        obj.Path = PathUtil.applyPlacementToPath(placement, obj.Base.Path)
 
         self.setEditorModes(obj)
 
 
 class ViewProviderDressup(PathDressupGui.ViewProvider):
-    def setEdit(self, vobj, mode=0):
-        if mode in (0, 1):
-            FreeCADGui.runCommand("Std_TransformManip")
-        return True
+    def setEdit(self, vobj, mode=1):
+        if mode == 0:
+            mode = 1
+        return super().setEdit(vobj, mode)
 
     def unsetEdit(self, vobj, mode=0):
-        if mode in (0, 1):
+        if mode == 1:
             old_pl = self.obj.Base.Placement
             new_pl = self.obj.Placement
             offset_pl = self.obj.LocalOffset
             self.obj.LocalOffset = old_pl.inverse().multiply(new_pl).multiply(offset_pl)
-        super().setEdit(vobj, mode)
+        super().unsetEdit(vobj, mode)
 
 
-class CommandPathDressup:
-    def GetResources(self):
-        return {
-            "Pixmap": "CAM_Dressup",
-            "MenuText": QT_TRANSLATE_NOOP("CAM_DressupTransform", "Transform"),
-            "Accel": "",
-            "ToolTip": QT_TRANSLATE_NOOP("CAM_DressupTransform", "Transform selected path"),
-        }
-
-    def IsActive(self):
-        return bool(PathDressup.selection())
-
-    def Activated(self):
-        # check that the selection contains exactly what we want
-        op = PathDressup.selection(verbose=True)
-        if not op:
-            return
-
-        # everything ok!
-        FreeCAD.ActiveDocument.openTransaction("Create Dress-up")
-        FreeCADGui.addModule("Path.Dressup.Gui.Transform")
-        FreeCADGui.doCommand(f"base = FreeCAD.ActiveDocument.getObject('{op.Name}')")
-        FreeCADGui.doCommand("Path.Dressup.Gui.Transform.Create(base)")
-        # FreeCAD.ActiveDocument.commitTransaction()  # Final `commitTransaction()`
-        FreeCAD.ActiveDocument.recompute()
-
-
-def Create(baseObject, name="DressupTransform", mode=0):
-    """
-    Create(baseObject, name='DressupTransform') … create transform dressup object for the given base path.
-
-    import Path.Dressup.Gui.Transform as transform
-    transform.Create(basePath)
-    """
-    if not baseObject.isDerivedFrom("Path::Feature"):
-        Path.Log.error(
-            translate("CAM_DressupTransform", "The selected object is not a path") + "\n"
-        )
-        return None
-
-    if baseObject.isDerivedFrom("Path::FeatureCompoundPython"):
-        Path.Log.error(translate("CAM_DressupTransform", "Select a profile object"))
-        return None
-
-    FreeCAD.ActiveDocument.openTransaction("Create a DressupTransform")
-    obj = FreeCAD.ActiveDocument.addObject("Path::FeaturePython", name)
-    ObjectDressup(obj, baseObject)
-    job = PathUtils.findParentJob(baseObject)
-    job.Proxy.addOperation(obj, baseObject)
-    ViewProviderDressup(obj.ViewObject)
-    FreeCAD.ActiveDocument.commitTransaction()
-    if mode in (0, 1):
-        obj.recompute()  # needed to get correct base placement
-        FreeCADGui.Selection.clearSelection()
-        FreeCADGui.Selection.addSelection(obj)
-        obj.ViewObject.Document.setEdit(obj.ViewObject, 0)
-
-    return obj
+def Create(base, name="DressupTransform", obj=None):
+    """Create(name) ... Creates and returns a dressup on base operation."""
+    return PathDressup.create(base, ObjectDressup, name, obj)
 
 
 if FreeCAD.GuiUp:
     # register the FreeCAD command
-    FreeCADGui.addCommand("CAM_DressupTransform", CommandPathDressup())
-
-FreeCAD.Console.PrintLog("Loading PathDressup... done\n")
+    Command = PathDressupGui.SetupDressup(
+        name="DressupTransform",
+        objFactory=Create,
+        viewProvider=ViewProviderDressup,
+        setEditMode=1,
+        pixmap="CAM_Dressup",
+        menuText=QT_TRANSLATE_NOOP("CAM_DressupArray", "Transform"),
+        toolTip=QT_TRANSLATE_NOOP("CAM_DressupArray", "Transform selected path"),
+    )
