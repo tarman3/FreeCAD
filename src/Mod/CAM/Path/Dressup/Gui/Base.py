@@ -63,6 +63,8 @@ class ViewProvider:
             FreeCADGui.Control.closeDialog()
             if self.panel:
                 FreeCADGui.Control.showDialog(self.panel)
+                if not self.init:
+                    self.panel.setClean()
         self.init = False
         return True
 
