@@ -21,25 +21,28 @@
 __title__ = "CAM Dressup UI base classes"
 __doc__ = "Base classes and framework for CAM dressup's UI"
 
+import FreeCAD
 import FreeCADGui
 from PathScripts import PathUtils
 
 import Path
 import Path.Dressup.Utils as PathDressup
 
+translate = FreeCAD.Qt.translate
+
 
 class ViewProvider:
     """Generic view provider for dressup path objects."""
 
     def __init__(self, vobj):
-        print("base __init__")
+        print("base ViewProvider __init__")
         self.obj = vobj.Object
         self.vobj = vobj
         vobj.Proxy = self
         self.init = True  # new object flag
 
     def attach(self, vobj):
-        print("base attach")
+        print("base ViewProvider attach")
         self.obj = vobj.Object
         self.vobj = vobj
         self.panel = None
@@ -58,7 +61,7 @@ class ViewProvider:
         return [self.obj.Base]
 
     def setEdit(self, vobj, mode=0):
-        print("base setEdit", getattr(self.obj, "Label", None), mode, self.panel)
+        print("base ViewProvider setEdit")
         if mode == 0:
             FreeCADGui.Control.closeDialog()
             if self.panel:
@@ -69,12 +72,12 @@ class ViewProvider:
         return True
 
     def unsetEdit(self, vobj, mode=0):
-        print("base unsetEdit", getattr(self.obj, "Label", None), mode, self.panel)
+        print("base ViewProvider unsetEdit")
         if mode == 0 and hasattr(self.panel, "abort"):
             self.panel.abort()
 
     def onDelete(self, vobj=None, args=None):
-        print("base onDelete", getattr(vobj.Object, "Label", None), args)
+        print("base ViewProvider onDelete", getattr(vobj.Object, "Label", None), args)
         Path.Log.debug("Deleting Dressup")
 
         for attr, _ in getattr(vobj.Object, "ExpressionEngine", []):
@@ -98,7 +101,7 @@ class ViewProvider:
         return None
 
     def clearTaskPanel(self):
-        print("base clearTaskPanel")
+        print("base ViewProvider clearTaskPanel")
         self.panel = None
 
     def getIcon(self):
@@ -106,3 +109,90 @@ class ViewProvider:
             return ":/icons/CAM_Dressup.svg"
         else:
             return ":/icons/CAM_OpActive.svg"
+
+
+def Create(res):
+    print("Base Create")
+    """Create(res) ... generic implementation of a create function.
+    res is an instance of CommandResources. It is not expected that the user invokes
+    this function directly, but calls the Activated() function of the Command object
+    that is created in each operations Gui implementation."""
+
+    FreeCAD.ActiveDocument.openTransaction(f"Create {res.name}")
+    print(1)
+    obj = res.objFactory(res.base, res.name, obj=None)
+    print(2)
+    obj.ViewObject.Proxy = res.viewProvider(obj.ViewObject)
+    print(3)
+    obj.ViewObject.Visibility = True
+    res.base.Visibility = False
+    print(4, obj.Label, res.base.Label, "  panel =", obj.ViewObject.Proxy.panel)
+    if obj.ViewObject.Proxy.panel:
+        obj.ViewObject.Document.setEdit(obj.ViewObject, 0)
+    else:
+        FreeCAD.ActiveDocument.recompute()
+        FreeCAD.ActiveDocument.commitTransaction()
+
+    return obj
+
+
+class CommandPathDressup:
+    """Generic, data driven implementation of a Path dressup creation command.
+    Instances of this class are stored in all Path dressup Gui modules and can
+    be used to create dressup with view providers and all."""
+
+    def __init__(self, resources):
+        print("CommandPathDressup __init__")
+        self.res = resources
+
+    def GetResources(self):
+        print("CommandPathDressup GetResources")
+        ress = {
+            "Pixmap": self.res.pixmap,
+            "MenuText": self.res.menuText,
+            "ToolTip": self.res.toolTip,
+        }
+        return ress
+
+    def IsActive(self):
+        print("CommandPathDressup isActive", self.res.name)
+        sel = PathDressup.selection()
+        print("   ", sel)
+        return bool(sel)
+
+    def Activated(self):
+        print("CommandPathDressup Activated", self.res.name)
+        self.res.base = PathDressup.selection(verbose=True)
+        return Create(self.res)
+
+
+class CommandResources:
+    """POD class to hold command specific resources."""
+
+    def __init__(self, name, objFactory, viewProvider, pixmap, menuText, toolTip):
+        print("CommandResources __init__")
+        self.name = name
+        self.objFactory = objFactory
+        self.viewProvider = viewProvider
+        self.pixmap = pixmap
+        self.menuText = menuText
+        self.toolTip = toolTip
+        self.base = None
+
+
+def SetupDressup(name, objFactory, viewProvider, pixmap, menuText, toolTip):
+    """SetupDressup(name, objFactory, view, pixmap, menuText, toolTip)
+    Creates an instance of CommandPathDressup with the given parameters and registers the command with FreeCAD.
+    When activated it creates dressup for given operation with proxy (by invoking objFactory) and
+    assigns a view provider to it.
+    This is an internal function that is automatically called by the initialisation code for each dressup.
+    It is not expected to be called manually.
+    """
+    print("SetupDressup")
+
+    res = CommandResources(name, objFactory, viewProvider, pixmap, menuText, toolTip)
+
+    command = CommandPathDressup(res)
+    FreeCADGui.addCommand(f"CAM_{name.replace(' ', '_')}", command)
+
+    return command

@@ -19,7 +19,11 @@
 #                                                                              #
 ################################################################################
 
+import importlib
+
 import FreeCAD
+from PathScripts import PathUtils
+
 import Path
 import Path.Base.Util as PathUtil
 
@@ -89,3 +93,20 @@ def placeWithBase(obj):
 def toolController(path, default=None):
     """toolController(path) ... return the tool controller from the base op."""
     return getattr(baseOp(path), "ToolController", default)
+
+
+def create(base, moduleName, className, name="Dressup", obj=None):
+    print("utils create", base, moduleName, className, name)
+    """Create(base, dressupClass, name='Dressup') ... creates and returns a dressup for base operation"""
+    if not base.isDerivedFrom("Path::Feature"):
+        Path.Log.error(translate("CAM_Dressup", "The selected object is not a path") + "\n")
+        return
+    if obj is None:
+        obj = FreeCAD.ActiveDocument.addObject("Path::FeaturePython", name)
+    if job := PathUtils.findParentJob(base):
+        job.Proxy.addOperation(obj, before=base, removeBefore=True)
+    mod = importlib.import_module(moduleName)
+    cls = getattr(mod, className)
+    obj.Proxy = cls(obj)
+    obj.Base = base
+    return obj
