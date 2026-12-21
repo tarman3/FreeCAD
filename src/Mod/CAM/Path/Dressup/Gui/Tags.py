@@ -88,12 +88,22 @@ class PathDressupTagTaskPanel:
         if button == QtGui.QDialogButtonBox.Apply:
             self.getFields()
             self.obj.Proxy.execute(self.obj, False)
-            self.isDirty = False
+            self.setClean()
 
     def modifyStandardButtons(self, buttonBox):
         print("modifyStandardButtons")
         self.buttonBox = buttonBox
         self.getPoint.buttonBox = buttonBox
+        if not self.isDirty:
+            self.setClean()  # disactive Apply button for old dressup while opening Task panel
+
+    def setDirty(self):
+        self.isDirty = True
+        self.buttonBox.button(QtGui.QDialogButtonBox.Apply).setEnabled(True)
+
+    def setClean(self):
+        self.isDirty = False
+        self.buttonBox.button(QtGui.QDialogButtonBox.Apply).setEnabled(False)
 
     def abort(self):
         print("abort")
@@ -144,6 +154,7 @@ class PathDressupTagTaskPanel:
 
     def getFields(self):
         print("getFields")
+        self.setDirty()
         width = FreeCAD.Units.Quantity(self.form.ifWidth.text()).Value
         height = FreeCAD.Units.Quantity(self.form.ifHeight.text()).Value
         angle = self.form.dsbAngle.value()
@@ -161,28 +172,28 @@ class PathDressupTagTaskPanel:
 
         if width != self.obj.Width:
             self.obj.Width = width
-            self.isDirty = True
+            self.setDirty()
         if height != self.obj.Height:
             self.obj.Height = height
-            self.isDirty = True
+            self.setDirty()
         if angle != self.obj.Angle:
             self.obj.Angle = angle
-            self.isDirty = True
+            self.setDirty()
         if radius != self.obj.Radius:
             self.obj.Radius = radius
-            self.isDirty = True
+            self.setDirty()
         if positions != self.obj.Positions:
             self.obj.Positions = positions
-            self.isDirty = True
+            self.setDirty()
         if disabled != self.obj.Disabled:
             self.obj.Disabled = disabled
-            self.isDirty = True
+            self.setDirty()
         if minCount != self.obj.Proxy.minCount:
             self.obj.Proxy.minCount = minCount
-            self.isDirty = True
+            self.setDirty()
         if maxCount != self.obj.Proxy.maxCount:
             self.obj.Proxy.maxCount = maxCount
-            self.isDirty = True
+            self.setDirty()
 
     def updateTagsView(self):
         Path.Log.track()
@@ -247,7 +258,7 @@ class PathDressupTagTaskPanel:
         print("updateModel")
         self.getFields()
         self.updateTagsView()
-        self.isDirty = True
+        self.setDirty()
 
     def selectTagWithId(self, index):
         print("selectTagWithId")
@@ -564,8 +575,11 @@ class PathDressupTagViewProvider(PathDressupGui.ViewProvider):
 
 
 def Create(base, name="DressupTag", obj=None):
-    """Create(name) ... Creates and returns a dressup on base operation."""
-    return PathDressup.create(base, ObjectTagDressup, name, obj)
+    """Create(base, [name="DressupTag", obj=None])
+    Creates and returns a dressup for base operation."""
+    proxy = ObjectTagDressup
+    viewProvider = PathDressupTagViewProvider if FreeCAD.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if FreeCAD.GuiUp:
@@ -573,7 +587,6 @@ if FreeCAD.GuiUp:
     Command = PathDressupGui.SetupDressup(
         name="DressupTag",
         objFactory=Create,
-        viewProvider=PathDressupTagViewProvider,
         setEditMode=0,
         pixmap="CAM_Dressup",
         menuText=QT_TRANSLATE_NOOP("CAM_DressupArray", "Tag"),

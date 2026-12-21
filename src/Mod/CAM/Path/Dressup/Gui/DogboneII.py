@@ -265,8 +265,11 @@ class ViewProviderDressup(PathDressupGui.ViewProvider):
 
 
 def Create(base, name="DressupDogbone", obj=None):
-    """Create(name) ... Creates and returns a dressup on base operation."""
-    return PathDressup.create(base, DogboneII.Proxy, name, obj)
+    """Create(base, [name="DressupDogbone", obj=None])
+    Creates and returns a dressup for base operation."""
+    proxy = DogboneII.Proxy
+    viewProvider = ViewProviderDressup if FreeCAD.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if FreeCAD.GuiUp:
@@ -274,7 +277,6 @@ if FreeCAD.GuiUp:
     Command = PathDressupGui.SetupDressup(
         name="DressupDogbone",
         objFactory=Create,
-        viewProvider=ViewProviderDressup,
         setEditMode=0,
         pixmap="CAM_Dressup",
         menuText=QT_TRANSLATE_NOOP("CAM_DressupDogbone", "Dogbone"),

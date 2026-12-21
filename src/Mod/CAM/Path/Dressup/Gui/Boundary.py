@@ -149,8 +149,11 @@ class DressupPathBoundaryViewProvider(PathDressupGui.ViewProvider):
 
 
 def Create(base, name="DressupPathBoundary", obj=None):
-    """Create(name) ... Creates and returns a dressup on base operation."""
-    return PathDressup.create(base, DressupPathBoundary, name, obj)
+    """Create(base, [name="DressupPathBoundary", obj=None])
+    Creates and returns a dressup for base operation."""
+    proxy = DressupPathBoundary
+    viewProvider = DressupPathBoundaryViewProvider if FreeCAD.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if FreeCAD.GuiUp:
@@ -158,7 +161,6 @@ if FreeCAD.GuiUp:
     Command = PathDressupGui.SetupDressup(
         name="DressupPathBoundary",
         objFactory=Create,
-        viewProvider=DressupPathBoundaryViewProvider,
         setEditMode=0,
         pixmap="CAM_Dressup",
         menuText=QT_TRANSLATE_NOOP("CAM_DressupPathBoundary", "Boundary"),

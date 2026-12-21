@@ -502,8 +502,11 @@ class ViewProviderDressup(PathDressupGui.ViewProvider):
 
 
 def Create(base, name="DressupDragKnife", obj=None):
-    """Create(name) ... Creates and returns a dressup on base operation."""
-    return PathDressup.create(base, ObjectDressup, name, obj)
+    """Create(base, [name="DressupDragKnife", obj=None])
+    Creates and returns a dressup for base operation."""
+    proxy = ObjectDressup
+    viewProvider = ViewProviderDressup if FreeCAD.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if FreeCAD.GuiUp:
@@ -511,7 +514,6 @@ if FreeCAD.GuiUp:
     Command = PathDressupGui.SetupDressup(
         name="DressupDragKnife",
         objFactory=Create,
-        viewProvider=ViewProviderDressup,
         setEditMode=0,
         pixmap="CAM_Dressup",
         menuText=QT_TRANSLATE_NOOP("CAM_DressupDragKnife", "Dragknife"),

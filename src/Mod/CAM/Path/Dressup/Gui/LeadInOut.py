@@ -749,8 +749,11 @@ class ViewProviderDressup(PathDressupGui.ViewProvider):
 
 
 def Create(base, name="DressupLeadInOut", obj=None):
-    """Create(name) ... Creates and returns a dressup on base operation."""
-    return PathDressup.create(base, ObjectDressup, name, obj)
+    """Create(base, [name="DressupLeadInOut", obj=None])
+    Creates and returns a dressup for base operation."""
+    proxy = ObjectDressup
+    viewProvider = ViewProviderDressup if App.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if App.GuiUp:
@@ -758,7 +761,6 @@ if App.GuiUp:
     Command = PathDressupGui.SetupDressup(
         name="DressupLeadInOut",
         objFactory=Create,
-        viewProvider=ViewProviderDressup,
         setEditMode=0,
         pixmap="CAM_Dressup",
         menuText=QT_TRANSLATE_NOOP("CAM_DressupLeadInOut", "Lead In/Out"),

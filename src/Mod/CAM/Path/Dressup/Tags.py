@@ -704,6 +704,7 @@ class ObjectTagDressup:
 
         obj.Proxy = self
         obj.Base = base
+        self.setup(obj, True)
 
     def dumps(self):
         state = {}
@@ -759,6 +760,7 @@ class ObjectTagDressup:
         return self.pathData.supportsTagGeneration()
 
     def generateTags(self, obj):
+        print("tag generateTags")
         if self.supportsTagGeneration(obj):
             if self.pathData:
                 self.tags = self.pathData.generateTags(
@@ -956,6 +958,7 @@ class ObjectTagDressup:
         return tags, positions, disabled
 
     def execute(self, obj, regen=True):
+        print("tag execute")
         if not obj.Base:
             return
         if not obj.Base.isDerivedFrom("Path::Feature"):
@@ -1027,26 +1030,3 @@ class ObjectTagDressup:
         if not self.pathData:
             self.setup(obj)
         return self.pathData.pointAtBottom(point)
-
-
-def Create(baseObject, name="DressupTag"):
-    """
-    Create(basePath, name='DressupTag') … create tag dressup object for the given base path.
-    """
-    if not baseObject.isDerivedFrom("Path::Feature"):
-        logger.error(translate("CAM_DressupTag", "The selected object is not a path") + "\n")
-        return None
-
-    if baseObject.isDerivedFrom("Path::FeatureCompoundPython"):
-        logger.error(translate("CAM_DressupTag", "Select a profile object"))
-        return None
-
-    obj = FreeCAD.ActiveDocument.addObject("Path::FeaturePython", name)
-    dbo = ObjectTagDressup(obj, baseObject)
-    job = PathUtils.findParentJob(baseObject)
-    job.Proxy.addOperation(obj, baseObject)
-    dbo.setup(obj, True)
-    return obj
-
-
-logger.notice("Loading CAM_DressupTag… done\n")

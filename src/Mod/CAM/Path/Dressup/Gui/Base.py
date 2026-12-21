@@ -21,8 +21,6 @@
 __title__ = "CAM Dressup UI base classes"
 __doc__ = "Base classes and framework for CAM dressup's UI"
 
-# import importlib
-
 import FreeCAD
 import FreeCADGui
 from PathScripts import PathUtils
@@ -123,16 +121,9 @@ def Create(res):
     FreeCAD.ActiveDocument.openTransaction(f"Create {res.name}")
     print("Base Create 1 openTransaction")
     obj = res.objFactory(res.base, res.name, obj=None)
-    print("Base Create 2 create dressup")
-    obj.ViewObject.Proxy = res.viewProvider(obj.ViewObject)
-    print("Base Create 3 viewProvider")
-    obj.ViewObject.Visibility = True
-    res.base.Visibility = False
-    if getattr(obj, "Stock", None):
-        obj.Stock.ViewObject.Visibility = False
     print("Base Create 4 Visibility")
     if res.setEditMode is not None:
-        if res.setEditMode == 1:
+        if res.setEditMode == 1:  # open Transform task panel
             FreeCAD.ActiveDocument.recompute()
             FreeCADGui.Selection.clearSelection()
             FreeCADGui.Selection.addSelection(obj)
@@ -175,10 +166,9 @@ class CommandPathDressup:
 class CommandResources:
     """POD class to hold command specific resources."""
 
-    def __init__(self, name, objFactory, viewProvider, setEditMode, pixmap, menuText, toolTip):
+    def __init__(self, name, objFactory, setEditMode, pixmap, menuText, toolTip):
         self.name = name
         self.objFactory = objFactory
-        self.viewProvider = viewProvider
         self.setEditMode = setEditMode
         self.pixmap = pixmap
         self.menuText = menuText
@@ -186,15 +176,15 @@ class CommandResources:
         self.base = None
 
 
-def SetupDressup(name, objFactory, viewProvider, setEditMode, pixmap, menuText, toolTip):
-    """SetupDressup(name, objFactory, viewProvider, pixmap, menuText, toolTip)
+def SetupDressup(name, objFactory, setEditMode, pixmap, menuText, toolTip):
+    """SetupDressup(name, objFactory, setEditMode, pixmap, menuText, toolTip)
     Creates an instance of CommandPathDressup with the given parameters and registers the command with FreeCAD.
     When activated it creates dressup for given operation with proxy (by invoking objFactory) and
     assigns a view provider to it.
     This is an internal function that is automatically called by the initialisation code for each dressup.
     It is not expected to be called manually.
     """
-    res = CommandResources(name, objFactory, viewProvider, setEditMode, pixmap, menuText, toolTip)
+    res = CommandResources(name, objFactory, setEditMode, pixmap, menuText, toolTip)
     command = CommandPathDressup(res)
     FreeCADGui.addCommand(f"CAM_{name.replace(' ', '_')}", command)
     return command

@@ -31,7 +31,6 @@ class SimpleEditPanel:
 
     def __init__(self, obj, view):
         print("SimpleEditPanel __init__")
-        self.deleteOnReject = view.deleteOnReject
         self.obj = obj
         self.viewProvider = view
         FreeCAD.ActiveDocument.openTransaction(self._transaction_name)
@@ -39,7 +38,8 @@ class SimpleEditPanel:
         self._fc = {}
         self._fc_qsb = {}  # QuantitySpinBox widgets
         self.buttonBox = None
-        self.isDirty = False
+        self.deleteOnReject = view.deleteOnReject
+        self.isDirty = self.deleteOnReject
         self.setupUi()
 
     def getFields(self):
@@ -137,8 +137,8 @@ class SimpleEditPanel:
     def modifyStandardButtons(self, buttonBox):
         print("SimpleEditPanel modifyStandardButtons", buttonBox)
         self.buttonBox = buttonBox
-        if not self.deleteOnReject:  # disactive Apply button for old dressup while open Task panel
-            self.setClean()
+        if not self.isDirty:
+            self.setClean()  # disactive Apply button for old dressup while opening Task panel
 
     def setDirty(self):
         print("SimpleEditPanel setDirty")
@@ -154,9 +154,7 @@ class SimpleEditPanel:
         """Callback for standard buttons"""
         print("SimpleEditPanel clicked", button)
         if button == QtGui.QDialogButtonBox.Apply:
-            print("   Apply")
             self.updateModel()
-            FreeCAD.ActiveDocument.recompute()
 
     def abort(self):
         """Calling by viewProvider.unsetEdit()"""
@@ -177,24 +175,23 @@ class SimpleEditPanel:
 
     def accept(self):
         """Ok button pressed"""
-        print("SimpleEditPanel accept")
-        self.getFields()
+        print("SimpleEditPanel accept", self.isDirty)
         FreeCAD.ActiveDocument.commitTransaction()
         self.cleanup(True)
 
     def cleanup(self, gui):
-        print("SimpleEditPanel cleanup")
+        print("SimpleEditPanel cleanup", self.isDirty)
         self.viewProvider.clearTaskPanel()
         if gui:
             FreeCADGui.ActiveDocument.resetEdit()
             FreeCADGui.Control.closeDialog()
-            FreeCAD.ActiveDocument.recompute()
+            if self.isDirty:
+                FreeCAD.ActiveDocument.recompute()
 
     def updateModel(self):
         print("SimpleEditPanel updateModel")
         self.getFields()
         self.obj.Proxy.execute(self.obj)
-        FreeCAD.ActiveDocument.recompute()
         self.setClean()
 
     def open(self):

@@ -33,8 +33,11 @@ class DressupArrayViewProvider(PathDressupGui.ViewProvider):
 
 
 def Create(base, name="DressupArray", obj=None):
-    """Create(name) ... Creates and returns a dressup on base operation."""
-    return PathDressup.create(base, DressupArray, name, obj)
+    """Create(base, [name="DressupArray", obj=None])
+    Creates and returns a dressup for base operation."""
+    proxy = DressupArray
+    viewProvider = DressupArrayViewProvider if FreeCAD.GuiUp else None
+    return PathDressup.create(base, proxy, name, obj, viewProvider)
 
 
 if FreeCAD.GuiUp:
@@ -42,7 +45,6 @@ if FreeCAD.GuiUp:
     Command = PathDressupGui.SetupDressup(
         name="DressupArray",
         objFactory=Create,
-        viewProvider=DressupArrayViewProvider,
         setEditMode=None,
         pixmap="CAM_Dressup",
         menuText=QT_TRANSLATE_NOOP("CAM_DressupArray", "Array"),

@@ -128,8 +128,8 @@ class Side:
     All = [Left, Right]
 
     @classmethod
-    def oppositeOf(self, side):
-        return self.Right if side == self.Left else self.Left
+    def oppositeOf(cls, side):
+        return cls.Right if side == cls.Left else cls.Left
 
 
 class Incision:
