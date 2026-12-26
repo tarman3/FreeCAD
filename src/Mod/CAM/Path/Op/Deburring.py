@@ -58,7 +58,7 @@ class ObjectDeburring(PathOp.ObjectOp):
             | PathOp.FeatureBaseGeometry
             | PathOp.FeatureHeights
             | PathOp.FeatureLinking
-            | PathOp.FeatureStartPoint
+            | PathOp.FeatureSorting
             | PathOp.FeatureStepDown
             | PathOp.FeatureTool
         )
@@ -177,17 +177,6 @@ class ObjectDeburring(PathOp.ObjectOp):
                 ),
             ),
             (
-                "App::PropertyEnumeration",
-                "SortingMode",
-                "Start Point",
-                QT_TRANSLATE_NOOP(
-                    "App::Property",
-                    "Order processing of the wires\n"
-                    "\nManual - Using order from selection without sorting"
-                    "\nAutomatic - Sorting wires by the nearest neighbour method, further improved with 2-opt",
-                ),
-            ),
-            (
                 "App::PropertyBool",
                 "UseLongestEdge",
                 "Start Point",
@@ -219,10 +208,6 @@ class ObjectDeburring(PathOp.ObjectOp):
                 (translate("CAM_Deburring", "Outside"), "Outside"),
                 (translate("CAM_Deburring", "Inside"), "Inside"),
             ],  # side of profile on which create Path
-            "SortingMode": [
-                (translate("CAM_Deburring", "Automatic"), "Automatic"),
-                (translate("CAM_Deburring", "Manual"), "Manual"),
-            ],  # sorting wires
             "Strategy": [
                 (translate("CAM_Deburring", "Chamfer"), "Chamfer"),
                 (translate("CAM_Deburring", "Fillet"), "Fillet"),
@@ -253,7 +238,6 @@ class ObjectDeburring(PathOp.ObjectOp):
             "ExtraDepth": 0,
             "ProcessPerimeter": True,
             "Side": "Outside",
-            "SortingMode": "Automatic",
             "Strategy": "Chamfer",
             "Width": 1,
         }

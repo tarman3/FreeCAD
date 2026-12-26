@@ -75,10 +75,6 @@ class ObjectPocket(PathAreaOp.ObjectOp):
                 (translate("CAM_Pocket", "Grid"), "Grid"),
                 (translate("CAM_Pocket", "No clearing"), "No clearing"),
             ],  # Fill Pattern
-            "SortingMode": [
-                (translate("CAM_Pocket", "Automatic"), "Automatic"),
-                (translate("CAM_Pocket", "Manual"), "Manual"),
-            ],
             "HandleMultipleFeatures": [
                 (translate("PathProfile", "Collectively"), "Collectively"),
                 (translate("PathProfile", "Individually"), "Individually"),
@@ -204,17 +200,6 @@ class ObjectPocket(PathAreaOp.ObjectOp):
             QT_TRANSLATE_NOOP(
                 "App::Property",
                 "Skips machining regions that have already been cleared by previous operations.",
-            ),
-        )
-        obj.addProperty(
-            "App::PropertyEnumeration",
-            "SortingMode",
-            "Path",
-            QT_TRANSLATE_NOOP(
-                "App::Property",
-                "Order processing of the shapes"
-                "\nAutomatic: uses nearest neighbour algorithm to sort shapes"
-                "\nManual: uses order of shapes selection",
             ),
         )
         obj.addProperty(
@@ -370,19 +355,6 @@ class ObjectPocket(PathAreaOp.ObjectOp):
                     "Set distance which will attempts to avoid unnecessary retractions.",
                 ),
             )
-        if not hasattr(obj, "SortingMode"):
-            obj.addProperty(
-                "App::PropertyEnumeration",
-                "SortingMode",
-                "Path",
-                QT_TRANSLATE_NOOP(
-                    "App::Property",
-                    "Order processing of the shapes"
-                    "\nAutomatic: uses nearest neighbour algorithm to sort shapes"
-                    "\nManual: uses order of shapes selection",
-                ),
-            )
-            obj.SortingMode = ("Automatic", "Manual")
         if hasattr(obj, "ZigZagAngle"):
             obj.renameProperty("ZigZagAngle", "Angle")
         if hasattr(obj, "OffsetPattern"):

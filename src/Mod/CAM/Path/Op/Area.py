@@ -66,7 +66,6 @@ class ObjectOp(PathOp.ObjectOp):
             | PathOp.FeatureStepDown
             | PathOp.FeatureUserDepths
             | PathOp.FeatureHeights
-            | PathOp.FeatureStartPoint
             | PathOp.FeatureCoolant
             | PathOp.FeatureLinking
             | self.areaOpFeatures(obj)
@@ -527,10 +526,7 @@ class ObjectOp(PathOp.ObjectOp):
         Path.Log.track()
 
         # Init start point
-        if PathOp.FeatureStartPoint & self.opFeatures(obj) and obj.UseStartPoint:
-            self.endVector = self.startPoint(obj)
-        else:
-            self.endVector = FreeCAD.Vector()
+        self.endVector = self.startPoint(obj) if obj.UseStartPoint else FreeCAD.Vector()
 
         # Initiate depthparams and calculate operation heights for operation
         self.depthparams = PathUtils.depth_params(

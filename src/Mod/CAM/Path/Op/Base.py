@@ -19,16 +19,17 @@
 #                                                                              #
 ################################################################################
 
+import Constants
 import FreeCAD
+import Part
+from PathScripts import PathUtils
 from PathScripts.PathUtils import waiting_effects
 from PySide.QtCore import QT_TRANSLATE_NOOP
-import Constants
-import Part
+
 import Path
 import Path.Base.Util as PathUtil
-from Path.Base.Generator import rotation
 import Path.Geom
-from PathScripts import PathUtils
+from Path.Base.Generator import rotation
 from Path.Op.Util import getCycleTimeEstimate
 
 __title__ = "Base class for all operations."
@@ -91,7 +92,7 @@ def deprecationNotice(subject, replacement, stage=DeprecationStage.Warning):
 FeatureTool = 0x0001  # ToolController
 FeatureDepths = 0x0002  # FinalDepth, StartDepth
 FeatureHeights = 0x0004  # ClearanceHeight, SafeHeight
-FeatureStartPoint = 0x0008  # StartPoint
+FeatureSorting = 0x0008  # Sorting
 FeatureFinishDepth = 0x0010  # FinishDepth
 FeatureStepDown = 0x0020  # StepDown
 FeatureNoFinalDepth = 0x0040  # edit or not edit FinalDepth
@@ -180,7 +181,7 @@ class ObjectOp:
         FeatureTool          ... Use of a ToolController
         FeatureDepths        ... Depths, for start, final
         FeatureHeights       ... Heights, safe and clearance
-        FeatureStartPoint    ... Supports setting a start point
+        FeatureSorting       ... Supports sorting
         FeatureFinishDepth   ... Operation supports a finish depth
         FeatureStepDown      ... Support for step down
         FeatureNoFinalDepth  ... Disable support for final depth modifications
@@ -298,6 +299,54 @@ class ObjectOp:
                 "App::Property", "Extension for working area limited by the model shape"
             ),
         )
+
+    def addSorting(self, obj):
+        if not hasattr(obj, "SortingMode"):
+            obj.addProperty(
+                "App::PropertyEnumeration",
+                "SortingMode",
+                "Sorting",
+                QT_TRANSLATE_NOOP(
+                    "App::Property",
+                    "Order processing of the shapes"
+                    "\nAutomatic: uses nearest neighbour algorithm to sort shapes"
+                    "\nManual: uses order of shapes selection",
+                ),
+            )
+            obj.SortingMode = ("Automatic", "Manual")
+        if not hasattr(obj, "StartPoint"):
+            obj.addProperty(
+                "App::PropertyVectorDistance",
+                "StartPoint",
+                "Sorting",
+                QT_TRANSLATE_NOOP(
+                    "App::Property", "The start point of this path and for automatic sorting"
+                ),
+            )
+        if not hasattr(obj, "UseStartPoint"):
+            obj.addProperty(
+                "App::PropertyBool",
+                "UseStartPoint",
+                "Sorting",
+                QT_TRANSLATE_NOOP("App::Property", "Make True, if specifying a Start Point"),
+            )
+        if not hasattr(obj, "EndPoint"):
+            obj.addProperty(
+                "App::PropertyVectorDistance",
+                "EndPoint",
+                "Sorting",
+                QT_TRANSLATE_NOOP("App::Property", "End point for automatic sorting"),
+            )
+        if not hasattr(obj, "UseEndPoint"):
+            obj.addProperty(
+                "App::PropertyBool",
+                "UseEndPoint",
+                "Sorting",
+                QT_TRANSLATE_NOOP("App::Property", "Enable to use end point for automatic sorting"),
+            )
+        for prop in ("SortingMode", "StartPoint", "UseStartPoint", "EndPoint", "UseEndPoint"):
+            if obj.getGroupOfProperty(prop) != "Sorting":
+                obj.setGroupOfProperty(prop, "Sorting")
 
     def __init__(self, obj, name, parentJob=None):
         Path.Log.track()
@@ -486,33 +535,8 @@ class ObjectOp:
                 QT_TRANSLATE_NOOP("App::Property", "Rapid Safety Height between locations."),
             )
 
-        if FeatureStartPoint & features:
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "StartPoint",
-                "Start Point",
-                QT_TRANSLATE_NOOP(
-                    "App::Property", "The start point of this path and for automatic sorting"
-                ),
-            )
-            obj.addProperty(
-                "App::PropertyBool",
-                "UseStartPoint",
-                "Start Point",
-                QT_TRANSLATE_NOOP("App::Property", "Make True, if specifying a Start Point"),
-            )
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "EndPoint",
-                "Start Point",
-                QT_TRANSLATE_NOOP("App::Property", "End point for automatic sorting"),
-            )
-            obj.addProperty(
-                "App::PropertyBool",
-                "UseEndPoint",
-                "Start Point",
-                QT_TRANSLATE_NOOP("App::Property", "Enable to use end point for automatic sorting"),
-            )
+        if FeatureSorting & features:
+            self.addSorting(obj)
 
         if FeatureDiameters & features:
             obj.addProperty(
@@ -555,8 +579,8 @@ class ObjectOp:
         self.initOperation(obj)
 
         for n in self.opPropertyEnumerations():
-            Path.Log.debug("n: {}".format(n))
-            Path.Log.debug("n[0]: {}  n[1]: {}".format(n[0], n[1]))
+            Path.Log.debug(f"n: {n}")
+            Path.Log.debug(f"n[0]: {n[0]}  n[1]: {n[1]}")
             if hasattr(obj, n[0]):
                 setattr(obj, n[0], n[1])
 
@@ -680,12 +704,12 @@ class ObjectOp:
         import Path.Main.Workplane as PathWorkplane
 
         job = PathUtils.findParentJob(obj)
-        label = "%s work plane" % obj.Label
+        label = f"{obj.Label} work plane"
         if job is not None and getattr(job, "Proxy", None) is not None:
             try:
                 return PathWorkplane.createWorkplane(job, label=label, placement=placement)
             except Exception as e:
-                Path.Log.warning("Could not file migrated work plane under the Job: %s" % e)
+                Path.Log.warning(f"Could not file migrated work plane under the Job: {e}")
 
         workplane = obj.Document.addObject("Part::LocalCoordinateSystem", "Workplane")
         workplane.Label = label
@@ -839,20 +863,14 @@ class ObjectOp:
                 ),
             )
 
-        if FeatureStartPoint & features and not hasattr(obj, "EndPoint"):
-            obj.addProperty(
-                "App::PropertyVectorDistance",
-                "EndPoint",
-                "Start Point",
-                QT_TRANSLATE_NOOP("App::Property", "End point for automatic sorting"),
-            )
-        if FeatureStartPoint & features and not hasattr(obj, "UseEndPoint"):
-            obj.addProperty(
-                "App::PropertyBool",
-                "UseEndPoint",
-                "Start Point",
-                QT_TRANSLATE_NOOP("App::Property", "Enable to use end point for automatic sorting"),
-            )
+        if FeatureSorting & features and (
+            not hasattr(obj, "StartPoint")
+            or not hasattr(obj, "UseStartPoint")
+            or not hasattr(obj, "EndPoint")
+            or not hasattr(obj, "UseEndPoint")
+            or not hasattr(obj, "SortingMode")
+        ):
+            self.addSorting(obj)
 
         self._migrateWorkplane(obj)
 
@@ -880,13 +898,13 @@ class ObjectOp:
 
     def opFeatures(self, obj):
         """opFeatures(obj) ... returns the OR'ed list of features used and supported by the operation.
-        The default implementation returns "FeatureTool | FeatureDepths | FeatureHeights | FeatureStartPoint"
+        The default implementation returns "FeatureTool | FeatureDepths | FeatureHeights | FeatureSorting"
         Should be overwritten by subclasses."""
         return (
             FeatureTool
             | FeatureDepths
             | FeatureHeights
-            | FeatureStartPoint
+            | FeatureSorting
             | FeatureBaseGeometry
             | FeatureFinishDepth
             | FeatureCoolant
@@ -1101,9 +1119,6 @@ class ObjectOp:
             obj.MaxDiameter = "0 mm"
             if job.Stock:
                 obj.MaxDiameter = job.Stock.Shape.BoundBox.XLength
-
-        if FeatureStartPoint & features:
-            obj.UseStartPoint = False
 
         if FeatureLinking & features:
             obj.CollisionAvoidanceStrategy = job.SetupSheet.CollisionAvoidanceStrategy
@@ -1469,7 +1484,7 @@ class ObjectOp:
 
     def startPoint(self, obj):
         """startPoint(obj) ... obj.StartPoint in the frame the operation generates in."""
-        return self.toFrame(obj.StartPoint)
+        return self.toFrame(obj.StartPoint if obj.UseStartPoint else FreeCAD.Vector())
 
     def shapeToFrame(self, shape):
         """shapeToFrame(shape) ... a world shape in the frame the operation generates in.
@@ -1495,14 +1510,14 @@ class ObjectOp:
             result = rotation.solve_orientation(machine, tool_axis)
             if not result.success:
                 plane = getattr(obj, "Workplane", None)
+                planeLabel = plane.Label if plane else "?"
                 Path.Log.warning(
-                    "Operation %s: machine '%s' cannot index to work plane %s (%s). The "
-                    "path is generated in the plane's frame; the post-processor decides how "
-                    "the plane is reached."
-                    % (obj.Label, machine.name, plane.Label if plane else "?", result.reason)
+                    f"Operation {obj.Label}: machine '{machine.name}' cannot index to work plane "
+                    f"{planeLabel} ({result.reason}). The path is generated in the plane's frame; "
+                    "the post-processor decides how the plane is reached."
                 )
         except Exception as e:
-            Path.Log.debug("Operation %s: reachability not checked: %s" % (obj.Label, e))
+            Path.Log.debug(f"Operation {obj.Label}: reachability not checked: {e}")
 
     @waiting_effects
     def execute(self, obj):
