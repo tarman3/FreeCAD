@@ -92,21 +92,11 @@ class ObjectOp(PathOp.ObjectOp):
             linking_kwargs["solids"] = solids
             linking_kwargs["tool_shape"] = obj.ToolController.Tool.BitBody.Shape
 
-        # checks edges coincidence
-        for i in range(len(wires)):
-            coincideTolerance = PathOpUtil.getCoincideTolerance(wires[i].OrderedEdges)
-            if coincideTolerance is None or coincideTolerance > Path.Geom.Tolerance:
-                # discretize wire with bad coincidence between edges
-                wires[i] = PathOpUtil.discretizeWire(wires[i], tol)
-
-        if getattr(obj, "Approximation", False):
-            wires = [PathOpUtil.approximateWire(w, tolerance=tol) for w in wires]
-
-        # decompose and orient wires to get edges in right order
+        # sort edges; approximate, fix and orient wires
         wires = [
-            PathOpUtil.orientWire(Part.Wire(se), forward=forward)
-            for wire in wires
-            for se in Part.sortEdges(wire.Edges)
+            PathOpUtil.orientWire(PathOpUtil.fixWire(Part.Wire(se), tol), forward=forward)
+            for w in wires
+            for se in Part.sortEdges(w.Edges)
         ]
 
         # sorting wires

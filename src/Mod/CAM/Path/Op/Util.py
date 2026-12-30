@@ -213,75 +213,72 @@ def discretizeWire(wire, tolerance=0.01):
 
 
 def fixWire(wire, tolerance=0.01):
-    edges = Path.Op.Util.approximateWire(wire).OrderedEdges
+    """fixWire(wire, [tolerance=0.01]) ... fix bad edges connection in wire."""
+    edges = approximateWire(wire).OrderedEdges
+    print("edges", len(edges))
     i = 0
     while i < len(edges) - 1:
-        dist = Path.Op.Util.getCoincideTolerance(edges[i : i + 2])
         print()
-        print("dist", dist)
+        print("i", i)
+        dist = getCoincideTolerance([edges[i], edges[i + 1]])
+        print("  dist", dist)
         if dist <= Path.Geom.Tolerance:
+            i += 1
             continue
-        e0 = edges[i].valueAt(edges[i].FirstParameter)
-        e1 = edges[i].valueAt(edges[i].LastParameter)
-        en0 = edges[i + 1].valueAt(edges[i + 1].FirstParameter)
-        en1 = edges[i + 1].valueAt(edges[i + 1].LastParameter)
-        print("    ", e0, e1)
-        print("    ", en1, en0)
-
-        if isinstance(edges[i].Curve, Part.Line):
-            print(" line 1")
-            if (e0 - en0).Length < dist * 1.001:
-                edges[i] = Part.makeLine(e1, en0)
-            elif (e0 - en1).Length < dist * 1.001:
-                edges[i] = Part.makeLine(e1, en1)
-            elif (e1 - en0).Length < dist * 1.001:
-                edges[i] = Part.makeLine(e0, en0)
-            elif (e1 - en1).Length < dist * 1.001:
-                edges[i] = Part.makeLine(e0, en1)
+        e1f = edges[i].valueAt(edges[i].FirstParameter)
+        e1l = edges[i].valueAt(edges[i].LastParameter)
+        e2f = edges[i + 1].valueAt(edges[i + 1].FirstParameter)
+        e2l = edges[i + 1].valueAt(edges[i + 1].LastParameter)
+        pairs = ((e1l, e2f), (e1l, e2l), (e1f, e2f), (e1f, e2l))
+        print("    ", e1f, e1l)
+        print("    ", e2f, e2l)
+        if isinstance(edges[i].Curve, Part.Line) or edges[i].Length < 2 * tolerance:
+            # replace first edge by straight line or short segment
+            print("  edge 1 is line or short")
+            start = (e1f, e1f, e1l, e1l)
+            for j in range(4):
+                if Path.Geom.isLessEqual((pairs[j][0] - pairs[j][1]).Length, dist):
+                    edges[i] = Part.makeLine(start[j], pairs[j][1])
+                    i += 1
+                    break
             else:
-                print("  Error 1")
-            print(
-                "  ",
-                edges[i].valueAt(edges[i].FirstParameter),
-                edges[i].valueAt(edges[i].LastParameter),
-            )
+                raise ValueError("Can not define connection point")
 
-        elif isinstance(edges[i + 1].Curve, Part.Line):
-            print("line 2")
-            if (e0 - en0).Length < dist * 1.001:
-                edges[i + 1] = Part.makeLine(e0, en1)
-            elif (e0 - en1).Length < dist * 1.001:
-                edges[i + 1] = Part.makeLine(e0, en0)
-            elif (e1 - en0).Length < dist * 1.001:
-                edges[i + 1] = Part.makeLine(e1, en1)
-            elif (e1 - en1).Length < dist * 1.001:
-                edges[i + 1] = Part.makeLine(e1, en0)
+        elif isinstance(edges[i + 1].Curve, Part.Line) or edges[i + 1].Length < 2 * tolerance:
+            # replace second edge by straight line or short segment
+            print("  edge 2 is line or short")
+            end = (e2l, e2f, e2l, e2f)
+            for j in range(4):
+                if Path.Geom.isLessEqual((pairs[j][0] - pairs[j][1]).Length, dist):
+                    edges[i + 1] = Part.makeLine(pairs[j][0], end[j])
+                    i += 1
+                    break
             else:
-                print("  Error 2")
-            print(
-                "      ",
-                edges[i + 1].valueAt(edges[i + 1].FirstParameter),
-                edges[i + 1].valueAt(edges[i + 1].LastParameter),
-            )
+                raise ValueError("Can not define connection point")
 
         else:
+            print("  split first arc and add short segment")
+            # split first edge and add short straight segment
             length = edges[i].Length
             d = (edges[i].LastParameter - edges[i].FirstParameter) * tolerance / length
-            if (e0 - en0).Length < dist * 1.001:
-                pt = edges[i].valueAt(edges[i].FirstParameter - d)
+            ptfd = edges[i].valueAt(edges[i].FirstParameter + d)
+            ptld = edges[i].valueAt(edges[i].LastParameter - d)
 
-                edges[i : i + 1] = [Path.Geom.splitEdgeAt(edges[i], pt)[1], Part.makeLine(pt, en0)]
-
-            # elif (e0 - en1).Length < dist * 1.001:
-            # elif (e1 - en0).Length < dist * 1.001:
-            # elif (e1 - en1).Length < dist * 1.001:
-
+            pairs = ((e1l, e2f), (e1l, e2l), (e1f, e2f), (e1f, e2l))
+            start = (ptld, ptld, ptfd, ptfd)
+            ind = (0, 0, 1, 1)
+            end = (e2f, e2l, e2f, e2l)
+            for j in range(4):
+                if Path.Geom.isLessEqual((pairs[j][0] - pairs[j][1]).Length, dist):
+                    edge = Path.Geom.splitArcAt(edges[i], start[j])[ind[j]]
+                    short = Part.makeLine(start[j], end[j])
+                    edges[i : i + 1] = [edge, short]
+                    i += 2
+                    break
             else:
-                print("  Error 1")
-            i += 1
+                raise ValueError("Can not define connection point")
 
-        print("  new dist", Path.Op.Util.getCoincideTolerance(edges[i : i + 2]))
-    print("coincide", Path.Op.Util.getCoincideTolerance(edges))
+    print("coincide", getCoincideTolerance(edges))
     return Part.Wire(edges)
 
 

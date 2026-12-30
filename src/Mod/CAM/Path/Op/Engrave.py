@@ -125,12 +125,6 @@ class ObjectEngrave(EngraveBase.ObjectOp):
             "Path",
             QT_TRANSLATE_NOOP("App::Property", "Set the cut pattern for the operation"),
         )
-        obj.addProperty(
-            "App::PropertyBool",
-            "Approximation",
-            "Path",
-            QT_TRANSLATE_NOOP("App::Property", "Approximate complex curves to arcs and lines"),
-        )
         self.setupAdditionalProperties(obj)
 
         for n in self.engraveOpPropertyEnumerations():
@@ -155,13 +149,6 @@ class ObjectEngrave(EngraveBase.ObjectOp):
                 QT_TRANSLATE_NOOP("CAM_Engrave", "Directional"),
                 QT_TRANSLATE_NOOP("CAM_Engrave", "Bidirectional"),
             ]
-        if not hasattr(obj, "Approximation"):
-            obj.addProperty(
-                "App::PropertyBool",
-                "Approximation",
-                "Path",
-                QT_TRANSLATE_NOOP("App::Property", "Approximate complex curves to arcs and lines"),
-            )
 
         self.setupAdditionalProperties(obj)
 
